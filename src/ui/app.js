@@ -1102,11 +1102,14 @@
     renderOverlays();
   }
 
-  // ---- CENTER OVERLAY: Flipped-Open Support Chain Card Showcase ----
+  // ---- CENTER OVERLAY: Flipped-Open Support Chain Card Showcase & Clear Intervention Guide ----
   function renderChainStage() {
     const stage = document.getElementById('chain-stage-overlay');
     if (!stage) return;
     const s = engine && engine.state;
+    const lang = appState.cardLang;
+    const uiLang = NCG.getUiLang();
+
     const activeLinks =
       s && s.pendingChainResume && s.pendingChainResume.links && s.pendingChainResume.links.length > 0
         ? s.pendingChainResume.links
@@ -1114,9 +1117,57 @@
         ? s.chain.links
         : null;
 
+    // Auto-hide temporarily while selecting a battlefield target so every Character is 100% clickable!
+    if (appState.pendingSupportTarget || (s && s.pendingPrompt)) {
+      stage.innerHTML = '';
+      stage.classList.remove('is-open', 'is-collapsed', 'is-banner');
+      return;
+    }
+
+    // Slim non-blocking Attack Intervention Banner when 0 supports have been activated yet
+    if (!activeLinks && s && s.chain && s.chain.trigger === 'ATTACK' && s.battle) {
+      const b = s.battle;
+      const atkP = s.players[b.attackerPlayer];
+      const defP = s.players[b.defenderPlayer];
+      const atkObj =
+        b.attackerKind === 'LEADER'
+          ? atkP.leader
+          : engine.findCharacterByUid(b.attackerUid);
+      const tgtObj =
+        b.targetKind === 'LEADER'
+          ? defP.leader
+          : engine.findCharacterByUid(b.targetUid);
+      const atkLabel = atkObj
+        ? b.attackerKind === 'LEADER'
+          ? t('leaderShortTarget', { name: cardName(atkObj.def) })
+          : cardName(atkObj.def)
+        : playerLabel(atkP);
+      const tgtLabel = tgtObj
+        ? b.targetKind === 'LEADER'
+          ? t('leaderShortTarget', { name: cardName(tgtObj.def) })
+          : cardName(tgtObj.def)
+        : playerLabel(defP);
+      const prioIdx = s.chain.priorityPlayer;
+      const passLbl = s.chain.passedCount >= 1 ? t('chainPassResolve') : t('chainPassNext');
+
+      stage.classList.add('is-open', 'is-banner');
+      stage.classList.remove('is-collapsed');
+      stage.innerHTML = `
+        <div class="chain-attack-banner">
+          <div class="chain-attack-title">${t('chainAtkBannerTitle', { atk: atkLabel, tgt: tgtLabel })}</div>
+          <div class="chain-attack-sub">${t('chainAtkBannerSub', {
+            name: playerLabel(s.players[prioIdx]),
+            c: engine.getActiveChakraCount(prioIdx),
+            pass: passLbl,
+          })}</div>
+        </div>
+      `;
+      return;
+    }
+
     if (!activeLinks) {
       stage.innerHTML = '';
-      stage.classList.remove('is-open', 'is-collapsed');
+      stage.classList.remove('is-open', 'is-collapsed', 'is-banner');
       appState.chainStageCollapsed = false;
       appState.lastChainLinkCount = 0;
       return;
@@ -1129,10 +1180,10 @@
     }
 
     const isResolving = Boolean(s.pendingChainResume);
-    const nextIdx = isResolving ? s.pendingChainResume.nextIndex : -1;
-    const lang = appState.cardLang;
-    const uiLang = NCG.getUiLang();
+    const isBattleFinish = Boolean(isResolving && s.pendingChainResume.awaitingBattleFinish && s.pendingChainResume.nextIndex < 0);
+    const nextIdx = isResolving && !isBattleFinish ? s.pendingChainResume.nextIndex : -1;
 
+    stage.classList.remove('is-banner');
     if (appState.chainStageCollapsed) {
       stage.classList.add('is-open', 'is-collapsed');
       stage.innerHTML = `
@@ -1143,12 +1194,66 @@
       return;
     }
 
+    const getTargetSummary = (link) => {
+      if (link.targetUid) {
+        const u = engine.findCharacterByUid(link.targetUid);
+        if (u) return t('chainTargetTag', { name: cardName(u.def) });
+      }
+      if (Array.isArray(link.targetUids) && link.targetUids.length > 0) {
+        const names = link.targetUids
+          .map((id) => engine.findCharacterByUid(id))
+          .filter(Boolean)
+          .map((u) => cardName(u.def));
+        if (names.length > 0) return t('chainTargetTag', { name: names.join(' / ') });
+      }
+      return '';
+    };
+
+    const arrowLabel = isResolving ? t('chainOrderArrowResolve') : t('chainOrderArrowBuild');
+
+    // Clear contextual footer explanation + direct action button right in the center panel
+    let explainText = t('chainRuleOrderHint');
+    let stageActionBtnHtml = '';
+    if (isResolving) {
+      const isCancelled = Boolean(s.battle && s.battle.cancelled);
+      if (isBattleFinish) {
+        explainText = t(isCancelled ? 'chainStepCancelledExplain' : 'chainStepBattleExplain');
+        stageActionBtnHtml = `<button class="btn btn-primary" id="stage-chain-step">${t(isCancelled ? 'chainFinishCancelledBtn' : 'chainFinishBattleBtn')}</button>`;
+      } else if (nextIdx >= 0) {
+        const nl = activeLinks[nextIdx];
+        const nj = uiLang === 'en' ? nl.cardInst.def.support.name : nl.cardInst.def.support.nameZh;
+        explainText = nl.negated
+          ? t('chainStepNegatedExplain', { n: nl.linkNo, card: cardName(nl.cardInst.def), jutsu: nj })
+          : t('chainStepExplain', { n: nl.linkNo, card: cardName(nl.cardInst.def), jutsu: nj });
+        stageActionBtnHtml = `<button class="btn btn-primary" id="stage-chain-step">${t('chainResolveStepBtn', { n: nl.linkNo })}</button>`;
+      }
+    } else if (s.chain) {
+      const pi = s.chain.priorityPlayer;
+      const passLbl =
+        s.chain.trigger === 'ATTACK'
+          ? s.chain.passedCount >= 1
+            ? t('chainPassResolve')
+            : t('chainPassNext')
+          : t('chainPassChain');
+      explainText = t('chainWaitTurnGuide', {
+        name: playerLabel(s.players[pi]),
+        c: engine.getActiveChakraCount(pi),
+        pass: passLbl,
+      });
+      if (canPlayerControl(pi)) {
+        stageActionBtnHtml = `<button class="btn btn-dark" id="stage-chain-pass">${passLbl}</button>`;
+      }
+    }
+
     stage.classList.add('is-open');
     stage.classList.remove('is-collapsed');
     stage.innerHTML = `
       <div class="chain-stage-box">
         <div class="chain-stage-head">
-          <strong>${isResolving ? t('chainStageResolving') : t('chainStageTitle')}</strong>
+          <div class="chain-stage-head-left">
+            <strong>${isResolving ? t('chainStageResolving') : t('chainStageTitle')}</strong>
+            <span class="chain-stage-rule">${t('chainRuleOrderHint')}</span>
+          </div>
           <button class="btn chain-stage-hide-btn" id="btn-chain-stage-toggle">${t('chainStageCollapse')}</button>
         </div>
         <div class="chain-stage-cards">
@@ -1158,6 +1263,9 @@
               const isDone = Boolean(l.resolved);
               const isNeg = Boolean(l.negated);
               const jName = uiLang === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh;
+              const srcTag = l.sourceZone === 'hand' ? t('animFromHand') : t('animFromSet');
+              const effSummary = NCG.getCardEffectDisplay(l.cardInst.def).replace(/\n/g, ' ');
+              const tgtLine = getTargetSummary(l);
               const badgeHtml = isNeg
                 ? `<span class="chain-card-state is-neg">${t('chainTagNegated')}</span>`
                 : isDone
@@ -1165,26 +1273,54 @@
                 : isNext
                 ? `<span class="chain-card-state is-next">${t('chainTagNext')}</span>`
                 : '';
+              const arrowHtml =
+                idx < activeLinks.length - 1
+                  ? `<div class="chain-order-arrow">${arrowLabel}</div>`
+                  : '';
               return `
                 <div class="chain-open-card ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''} ${isNeg ? 'is-neg' : ''}" data-chain-open-id="${l.cardInst.def.id}">
                   <div class="chain-card-top">
-                    <span class="chain-card-no">C${l.linkNo}</span>
+                    <span class="chain-card-no">Chain ${l.linkNo}</span>
+                    <span class="chain-card-src">${srcTag}</span>
                     ${badgeHtml}
                   </div>
-                  <div class="chain-card-img-box">
-                    <img src="assets/cards/${lang}/${l.cardInst.def.id}.webp" alt="${cardName(l.cardInst.def)}" />
+                  <div class="chain-card-body">
+                    <div class="chain-card-img-box">
+                      <img src="assets/cards/${lang}/${l.cardInst.def.id}.webp" alt="${cardName(l.cardInst.def)}" />
+                    </div>
+                    <div class="chain-card-detail">
+                      <div class="chain-card-owner">${playerLabel(s.players[l.playerIdx])}</div>
+                      <div class="chain-card-name">${cardName(l.cardInst.def)}</div>
+                      <div class="chain-card-jutsu">【${jName}】</div>
+                      ${tgtLine ? `<div class="chain-card-target">${tgtLine}</div>` : ''}
+                      <div class="chain-card-desc">${effSummary}</div>
+                    </div>
                   </div>
-                  <div class="chain-card-caption" title="${jName}">${jName}</div>
                 </div>
+                ${arrowHtml}
               `;
             })
             .join('')}
+        </div>
+        <div class="chain-stage-footer">
+          <div class="chain-stage-explain">${explainText}</div>
+          ${stageActionBtnHtml ? `<div class="chain-stage-actions">${stageActionBtnHtml}</div>` : ''}
         </div>
       </div>
     `;
 
     const toggleBtn = document.getElementById('btn-chain-stage-toggle');
     if (toggleBtn) toggleBtn.addEventListener('click', () => { appState.chainStageCollapsed = true; renderChainStage(); });
+
+    const stageStepBtn = document.getElementById('stage-chain-step');
+    if (stageStepBtn && s.pendingChainResume) {
+      stageStepBtn.addEventListener('click', () => dispatchAction('STEP_CHAIN_RESOLVE', {}));
+    }
+
+    const stagePassBtn = document.getElementById('stage-chain-pass');
+    if (stagePassBtn && s.chain) {
+      stagePassBtn.addEventListener('click', () => dispatchAction('PASS_CHAIN', { playerIdx: s.chain.priorityPlayer }));
+    }
 
     stage.querySelectorAll('[data-chain-open-id]').forEach((el) => {
       const def = NCG.getCard(el.dataset.chainOpenId, appState.rulesetId, lang);

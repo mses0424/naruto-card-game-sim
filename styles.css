@@ -613,7 +613,8 @@ body {
   z-index: 35;
   pointer-events: none;
   display: none;
-  max-width: 94%;
+  max-width: 96%;
+  width: max-content;
 }
 
 .chain-stage-overlay.is-open {
@@ -627,6 +628,33 @@ body {
   left: auto;
   right: 10px;
   transform: translateY(-50%);
+  width: auto;
+}
+
+.chain-attack-banner {
+  pointer-events: none;
+  background: rgba(255, 252, 247, 0.95);
+  border: 1.5px solid var(--accent);
+  border-radius: 10px;
+  padding: 6px 14px;
+  box-shadow: 0 6px 20px rgba(55, 34, 16, 0.22);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 620px;
+}
+
+.chain-attack-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #9a3412;
+}
+
+.chain-attack-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5c493b;
 }
 
 .chain-stage-pill {
@@ -638,79 +666,109 @@ body {
 
 .chain-stage-box {
   pointer-events: auto;
-  background: rgba(255, 252, 248, 0.96);
+  background: rgba(255, 252, 248, 0.97);
   border: 2px solid var(--accent);
-  border-radius: 12px;
-  padding: 7px 10px 8px;
-  box-shadow: 0 10px 28px rgba(55, 34, 16, 0.26);
+  border-radius: 14px;
+  padding: 9px 12px 10px;
+  box-shadow: 0 12px 32px rgba(55, 34, 16, 0.3);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   max-width: 100%;
 }
 
 .chain-stage-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  font-size: 11.5px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.chain-stage-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chain-stage-head-left strong {
+  font-size: 13px;
   color: var(--text);
 }
 
+.chain-stage-rule {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
 .chain-stage-hide-btn {
-  padding: 2px 8px !important;
-  font-size: 10.5px !important;
+  padding: 3px 9px !important;
+  font-size: 11px !important;
+  flex-shrink: 0;
 }
 
 .chain-stage-cards {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 8px;
   overflow-x: auto;
-  padding: 2px;
+  padding: 2px 2px 4px;
+}
+
+.chain-order-arrow {
+  font-size: 11px;
+  font-weight: 900;
+  color: #9a4515;
+  background: #fff3e4;
+  border: 1px solid #f0c29a;
+  padding: 3px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .chain-open-card {
-  flex: 0 0 92px;
-  width: 92px;
+  flex: 0 0 250px;
+  width: 250px;
   background: #ffffff;
   border: 1.5px solid var(--border-strong);
-  border-radius: 8px;
-  padding: 4px;
+  border-radius: 10px;
+  padding: 6px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
   cursor: pointer;
-  animation: chainCardFlipOpen 0.32s cubic-bezier(0.2, 0.88, 0.3, 1.08);
+  animation: chainCardFlipOpen 0.34s cubic-bezier(0.2, 0.88, 0.3, 1.08);
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .chain-open-card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: var(--accent);
 }
 
 .chain-open-card.is-next {
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 2px rgba(217, 115, 54, 0.25);
+  background: #fffaf3;
+  box-shadow: 0 0 0 2px rgba(217, 115, 54, 0.26);
 }
 
 .chain-open-card.is-done {
-  opacity: 0.56;
-  filter: grayscale(0.35);
+  opacity: 0.58;
+  filter: grayscale(0.32);
 }
 
 .chain-open-card.is-neg {
-  opacity: 0.65;
+  opacity: 0.7;
   border-color: #c92a2a;
 }
 
 .chain-card-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 3px;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 .chain-card-no {
@@ -718,14 +776,25 @@ body {
   font-weight: 900;
   color: #ffffff;
   background: #33261d;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.chain-card-src {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8c4518;
+  background: #fff3e4;
+  border: 1px solid #f0c29a;
   padding: 1px 5px;
   border-radius: 4px;
 }
 
 .chain-card-state {
-  font-size: 9px;
+  margin-left: auto;
+  font-size: 9.5px;
   font-weight: 800;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 4px;
 }
 
@@ -733,12 +802,20 @@ body {
 .chain-card-state.is-done { background: #ece6df; color: #706052; }
 .chain-card-state.is-neg  { background: #fee2e2; color: #b91c1c; }
 
+.chain-card-body {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
 .chain-card-img-box {
-  width: 100%;
+  width: 82px;
+  flex-shrink: 0;
   aspect-ratio: 63 / 88;
-  border-radius: 5px;
+  border-radius: 6px;
   overflow: hidden;
   background: #f5ede4;
+  border: 1px solid var(--border);
 }
 
 .chain-card-img-box img {
@@ -748,19 +825,93 @@ body {
   display: block;
 }
 
-.chain-card-caption {
+.chain-card-detail {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chain-card-owner {
   font-size: 10px;
   font-weight: 700;
-  color: var(--text);
-  text-align: center;
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.chain-card-name {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.chain-card-jutsu {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f6db0;
+}
+
+.chain-card-target {
+  font-size: 10px;
+  font-weight: 800;
+  color: #9a3412;
+  background: #fff3e4;
+  border-radius: 4px;
+  padding: 1px 5px;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chain-card-desc {
+  font-size: 10px;
+  color: #5c493b;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chain-stage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.chain-stage-explain {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5c493b;
+  flex: 1;
+  min-width: 180px;
+  line-height: 1.35;
+}
+
+.chain-stage-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chain-stage-actions .btn {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
 @keyframes chainCardFlipOpen {
-  0%   { opacity: 0; transform: perspective(600px) rotateY(85deg) scale(0.86); }
-  100% { opacity: 1; transform: perspective(600px) rotateY(0deg) scale(1); }
+  0%   { opacity: 0; transform: perspective(700px) rotateY(88deg) scale(0.84); }
+  100% { opacity: 1; transform: perspective(700px) rotateY(0deg) scale(1); }
 }
 
 .single-playmat {
@@ -2183,29 +2334,29 @@ body {
   100% { transform: translate(-50%, -50%) scale(3.4); opacity: 0; }
 }
 
-/* Support Cut-In Flip-Open Card Popup (Non-blocking, disappears cleanly after ~1.45s) */
+/* Support Cut-In Flip-Open Card Popup (Non-blocking, disappears cleanly after ~1.75s) */
 .anim-cutin-popup {
   position: fixed;
   transform: translate(-50%, -50%);
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  background: rgba(255, 252, 247, 0.97);
-  border: 2px solid var(--accent);
-  border-radius: 14px;
-  box-shadow: 0 14px 36px rgba(55, 32, 12, 0.32);
+  gap: 14px;
+  padding: 12px 16px;
+  background: rgba(255, 252, 247, 0.98);
+  border: 2.5px solid var(--accent);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(55, 32, 12, 0.36);
   pointer-events: none;
-  animation: cutInRevealFade 1.46s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+  animation: cutInRevealFade 1.76s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
 }
 
 .anim-cutin-card-wrap {
-  width: 104px;
+  width: 124px;
   aspect-ratio: 63 / 88;
-  border-radius: 7px;
+  border-radius: 8px;
   overflow: hidden;
   border: 1.5px solid var(--border-strong);
-  box-shadow: 0 6px 16px rgba(60, 35, 15, 0.22);
+  box-shadow: 0 6px 18px rgba(60, 35, 15, 0.24);
   flex-shrink: 0;
   animation: cutInCardFlip 0.38s cubic-bezier(0.18, 0.9, 0.3, 1.1);
 }
@@ -2221,8 +2372,8 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 150px;
-  max-width: 220px;
+  min-width: 190px;
+  max-width: 280px;
 }
 
 .anim-cutin-tags {
@@ -2257,7 +2408,7 @@ body {
 }
 
 .anim-cutin-name {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 900;
   color: var(--text);
   line-height: 1.2;
@@ -2267,6 +2418,15 @@ body {
   font-size: 13px;
   font-weight: 800;
   color: #2f6db0;
+}
+
+.anim-cutin-desc {
+  font-size: 11.5px;
+  color: #5c493b;
+  line-height: 1.45;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
 }
 
 @keyframes cutInCardFlip {

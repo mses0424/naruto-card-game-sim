@@ -190,6 +190,7 @@
     const arenaEl = document.getElementById('arena-root');
     const center = centerOf(arenaEl) || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     const uiLang = typeof NCG.getUiLang === 'function' ? NCG.getUiLang() : 'zh';
+    const cardDef = typeof NCG.getCard === 'function' ? NCG.getCard(event.cardId, null, cardLang) : null;
     const displayName =
       uiLang === 'en'
         ? event.cardNameEn || event.cardName
@@ -202,6 +203,10 @@
       event.sourceZone === 'hand'
         ? tr('animFromHand', null, 'From Hand')
         : tr('animFromSet', null, 'Flipped Face-Up');
+    const effectDesc =
+      cardDef && typeof NCG.getCardEffectDisplay === 'function'
+        ? NCG.getCardEffectDisplay(cardDef).replace(/\n/g, ' ')
+        : '';
 
     const popup = document.createElement('div');
     popup.className = 'anim-cutin-popup';
@@ -218,11 +223,12 @@
         </div>
         <div class="anim-cutin-badge">${badge}</div>
         <div class="anim-cutin-name">${displayName}</div>
-        <div class="anim-cutin-jutsu">${displayJutsu}</div>
+        <div class="anim-cutin-jutsu">【${displayJutsu}】</div>
+        ${effectDesc ? `<div class="anim-cutin-desc">${effectDesc}</div>` : ''}
       </div>
     `;
     layer.appendChild(popup);
-    setTimeout(() => popup.remove(), 1480);
+    setTimeout(() => popup.remove(), 1780);
   }
 
   NCG.playBattleAnim = function playBattleAnim(event, { activeHandIdx = 0, topIdx = 1, cardLang = 'en' } = {}) {
