@@ -598,15 +598,17 @@
           summoned = engine.summonCardInstanceToField(playerIdx, cardInst, { free: true, fromSupport: true });
         }
         let target = targetUid ? engine.findCharacterByUid(targetUid) : null;
-        if (!target) {
-          const own = p.characters;
-          target = [...own].sort((a, b) => engine.getEffectivePow(b) - engine.getEffectivePow(a))[0] || summoned;
+        if (!targetUid) {
+          const own = p.characters.filter((u) => !summoned || u.uid !== summoned.uid);
+          target = [...own].sort((a, b) => engine.getEffectivePow(b) - engine.getEffectivePow(a))[0] || null;
         }
         if (target && !isOpponentSupportProtected(target, playerIdx)) {
           const currentPow = engine.getEffectivePow(target);
           target.powBonus += currentPow;
           engine.emitVfx('EXPANSION_JUTSU', { playerIdx, targetUid: target.uid, text: `倍化之術！POW ×2 (${engine.getEffectivePow(target)})` });
           engine.log(`🦋 《秋道丁次》支援【倍化之術】結算：丁次登場，並使《${target.def.nameZh}》POW 翻倍至 ${engine.getEffectivePow(target)}！`);
+        } else {
+          engine.log(`🦋 《秋道丁次》支援【倍化之術】結算：丁次登場（指定強化目標已不在場上或受保護）。`);
         }
         return { keptOnField: Boolean(summoned) };
       },
@@ -727,7 +729,8 @@
       resolve(engine, link) {
         const { playerIdx, targetUid } = link;
         let target = targetUid ? engine.findCharacterByUid(targetUid) : null;
-        if (!target || target.def.type === 'EX_CHARACTER') {
+        if (target && target.def.type === 'EX_CHARACTER') target = null;
+        if (!targetUid) {
           const oppIdx = 1 - playerIdx;
           // Prefer current attacker if non-EX
           const attacker =
@@ -774,7 +777,7 @@
       resolve(engine, link) {
         const { playerIdx, targetUid } = link;
         let target = targetUid ? engine.findCharacterByUid(targetUid) : null;
-        if (!target) {
+        if (!targetUid) {
           const attacker =
             engine.state.battle && engine.state.battle.attackerKind === 'CHARACTER'
               ? engine.findCharacterByUid(engine.state.battle.attackerUid)

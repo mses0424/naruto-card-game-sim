@@ -1,22 +1,56 @@
 /**
- * Bandai NARUTO CARD GAME — Online Multiplayer Room & Sync Client
- * Supports three seamless transports so anyone can play online immediately:
- * 1. Custom WebSocket Server (when deployed with server/ws-server.js)
- * 2. Internet P2P WebRTC via PeerJS (zero-backend static hosting like Vercel/GitHub Pages/Netlify)
- * 3. BroadcastChannel Local Multi-Tab Sync (instant 2-tab online testing on localhost)
+ * Bandai NARUTO CARD GAME — Online Multiplayer, Public Lobby, Random Matchmaking & Friends Client
  *
- * Protocol: Host-authoritative state sync!
- * - Host = Player 0 (runs NarutoGameEngine, broadcasts full sanitized state snapshots)
- * - Guest = Player 1 (sends player actions -> Host executes -> Host broadcasts updated state)
+ * Supports THREE seamless tiers automatically:
+ * 1. Dedicated WebSocket Lobby Server (server/ws-server.js — Render / Railway / Fly.io / VPS)
+ * 2. Zero-Backend Internet P2P (PeerJS WebRTC — GitHub Pages / Netlify / Vercel):
+ *    - Public Room Beacon Slots (ncg-bandai-pub-1 .. 6)
+ *    - Random Matchmaking Queue Beacon (ncg-bandai-qm-<ruleset>)
+ *    - Personal Friend Mailbox Peer (ncg-bandai-user-<PLAYER_ID>) for cross-internet friend invites!
+ * 3. BroadcastChannel Local Multi-Tab Sync (instant 2-tab testing on localhost for Lobby, Quick Match & Friends)
+ *
+ * Match Protocol: Host-authoritative state sync with full private-zone redaction (sanitizeStateForGuest).
  */
 (function (global) {
   const NCG = (global.NCG = global.NCG || {});
 
-  function generateRoomCode() {
+  const STORAGE_PROFILE_KEY = 'NCG_PLAYER_PROFILE_V1';
+  const STORAGE_FRIENDS_KEY = 'NCG_FRIENDS_V1';
+  const PUBLIC_PEER_SLOTS = 6;
+
+  function randomCode(len = 6) {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let out = '';
-    for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
     return out;
+  }
+
+  function loadOrCreateProfile() {
+    try {
+      const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.playerId) return parsed;
+      }
+    } catch {}
+    const id = `NCG-${randomCode(4)}`;
+    const profile = { playerId: id, nickname: `忍者-${id.slice(-4)}` };
+    try { localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile)); } catch {}
+    return profile;
+  }
+
+  function loadFriends() {
+    try {
+      const raw = localStorage.getItem(STORAGE_FRIENDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveFriends(list) {
+    try { localStorage.setItem(STORAGE_FRIENDS_KEY, JSON.stringify(list)); } catch {}
   }
 
   class OnlineMatchClient {
@@ -28,18 +62,713 @@
       this.onGuestDeck = callbacks.onGuestDeck || (() => {});
       this.onChat = callbacks.onChat || (() => {});
       this.onDisconnected = callbacks.onDisconnected || (() => {});
+      this.onLobbyUpdate = callbacks.onLobbyUpdate || (() => {});
+      this.onQueueUpdate = callbacks.onQueueUpdate || (() => {});
+      this.onFriendEvent = callbacks.onFriendEvent || (() => {});
+      this.onDuelInvite = callbacks.onDuelInvite || (() => {});
 
+      this.profile = loadOrCreateProfile();
+      this.friends = loadFriends();
+
+      // Match connection state
       this.role = null; // 'HOST' | 'GUEST' | null
       this.roomCode = null;
       this.connected = false;
       this.transport = null; // 'WS' | 'PEERJS' | 'LOCAL'
+      this.opponentMeta = null;
 
+      // Lobby / Queue / Social state
+      this.wsUrl = '';
+      this.lobbyWs = null;
+      this.lobbyWsConnected = false;
+      this.lobbyBc = null;
+      this.socialPeer = null;
+      this.queuePeer = null;
+      this.publicSlotPeer = null;
+      this.publicSlotIndex = null;
+
+      this.isQueuing = false;
+      this.queueStartedAt = 0;
+      this.queueRuleset = 'JUMP_FESTA_2027';
+      this.queueDeck = null;
+
+      this.onlineCount = 1;
+      this.queueCount = 0;
+      this.publicRooms = [];
+      this.onlinePlayers = {};
+      this.localPeersMap = {}; // playerId -> { lastSeen, nickname, status, leaderName, roomCode }
+      this.localRoomsMap = {}; // roomCode -> roomMeta
+      this.peerRoomsMap = {};  // slot -> roomMeta
+      this.incomingFriendRequests = [];
+      this.incomingDuelInvites = [];
+
+      // Active match transports
       this.bc = null;
-      this.ws = null;
       this.peer = null;
       this.conn = null;
+
+      this._heartbeatTimer = null;
+      this._currentLeaderName = '';
+      this._currentRoomMeta = null;
     }
 
+    // =========================================================
+    // PROFILE & FRIENDS STORAGE
+    // =========================================================
+    getProfile() {
+      return { ...this.profile };
+    }
+
+    setNickname(name) {
+      const clean = String(name || '').trim().slice(0, 20);
+      if (!clean) return;
+      this.profile.nickname = clean;
+      try { localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(this.profile)); } catch {}
+      this.announcePresence();
+      this.emitLobbyUpdate();
+    }
+
+    setLeaderMeta(leaderName) {
+      this._currentLeaderName = leaderName || '';
+      this.announcePresence();
+    }
+
+    getFriends() {
+      return this.friends.map((f) => {
+        const onlineInfo = this.onlinePlayers[f.playerId] || this.localPeersMap[f.playerId];
+        return {
+          ...f,
+          online: Boolean(onlineInfo && onlineInfo.online !== false),
+          status: onlineInfo ? onlineInfo.status || 'LOBBY' : 'OFFLINE',
+          liveNickname: (onlineInfo && onlineInfo.nickname) || f.nickname,
+          leaderName: (onlineInfo && onlineInfo.leaderName) || '',
+          roomCode: (onlineInfo && onlineInfo.roomCode) || null,
+        };
+      });
+    }
+
+    addFriend(targetId, nickname = '') {
+      const pid = String(targetId || '').trim().toUpperCase();
+      if (!pid || pid === this.profile.playerId) return { ok: false, message: '請輸入有效的好友代碼（不可為自己）' };
+      const existing = this.friends.find((f) => f.playerId === pid);
+      if (!existing) {
+        const onlineInfo = this.onlinePlayers[pid] || this.localPeersMap[pid];
+        this.friends.unshift({
+          playerId: pid,
+          nickname: nickname || (onlineInfo && onlineInfo.nickname) || pid,
+          addedAt: Date.now(),
+        });
+        saveFriends(this.friends);
+      }
+
+      // Send live friend request notification across WS, BroadcastChannel, and PeerJS
+      this._sendSocialSignal(pid, {
+        type: 'FRIEND_REQUEST',
+        targetId: pid,
+        fromId: this.profile.playerId,
+        fromName: this.profile.nickname,
+      });
+
+      this.emitLobbyUpdate();
+      return { ok: true, message: `已加入好友 ${pid} 並送出好友通知！` };
+    }
+
+    acceptFriendRequest(fromId, fromName) {
+      const pid = String(fromId || '').toUpperCase();
+      this.incomingFriendRequests = this.incomingFriendRequests.filter((r) => r.fromId !== pid);
+      if (!this.friends.some((f) => f.playerId === pid)) {
+        this.friends.unshift({ playerId: pid, nickname: fromName || pid, addedAt: Date.now() });
+        saveFriends(this.friends);
+      }
+      this._sendSocialSignal(pid, {
+        type: 'FRIEND_ACCEPT',
+        targetId: pid,
+        fromId: this.profile.playerId,
+        fromName: this.profile.nickname,
+      });
+      this.emitLobbyUpdate();
+    }
+
+    declineFriendRequest(fromId) {
+      const pid = String(fromId || '').toUpperCase();
+      this.incomingFriendRequests = this.incomingFriendRequests.filter((r) => r.fromId !== pid);
+      this.emitLobbyUpdate();
+    }
+
+    removeFriend(targetId) {
+      const pid = String(targetId || '').toUpperCase();
+      this.friends = this.friends.filter((f) => f.playerId !== pid);
+      saveFriends(this.friends);
+      this.emitLobbyUpdate();
+    }
+
+    // =========================================================
+    // LOBBY LIFECYCLE (WS + BROADCASTCHANNEL + PEERJS SOCIAL)
+    // =========================================================
+    initLobby({ wsUrl = '' } = {}) {
+      this.setupLobbyBroadcastChannel();
+      this.setupSocialPeer();
+
+      // Auto-detect WebSocket if served by server/ws-server.js (optional explicit wsUrl takes priority)
+      if (wsUrl) {
+        this.connectLobbyWs(wsUrl);
+      } else if (
+        typeof location !== 'undefined' &&
+        (location.protocol === 'http:' || location.protocol === 'https:') &&
+        !location.hostname.endsWith('github.io') &&
+        !location.hostname.endsWith('netlify.app') &&
+        !location.hostname.endsWith('vercel.app')
+      ) {
+        // Probe /api/health silently — if our Node WS server is hosting this page, auto-connect!
+        fetch('/api/health')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data && data.ok) {
+              const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+              this.connectLobbyWs(`${proto}//${location.host}`);
+            }
+          })
+          .catch(() => {});
+      }
+
+      if (this._heartbeatTimer) clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = setInterval(() => {
+        this.pruneStaleLocalPeers();
+        this.announcePresence();
+      }, 3000);
+
+      this.announcePresence();
+      this.refreshPublicRooms();
+    }
+
+    connectLobbyWs(wsUrl) {
+      const cleanUrl = (wsUrl || '').trim();
+      if (!cleanUrl) return;
+      this.wsUrl = cleanUrl;
+      if (this.lobbyWs) {
+        try { this.lobbyWs.close(); } catch {}
+        this.lobbyWs = null;
+      }
+      try {
+        const ws = new WebSocket(cleanUrl);
+        this.lobbyWs = ws;
+        ws.onopen = () => {
+          this.lobbyWsConnected = true;
+          ws.send(
+            JSON.stringify({
+              type: 'IDENTIFY',
+              playerId: this.profile.playerId,
+              nickname: this.profile.nickname,
+              leaderName: this._currentLeaderName,
+            })
+          );
+          ws.send(JSON.stringify({ type: 'GET_LOBBY' }));
+          this.emitLobbyUpdate();
+        };
+        ws.onmessage = (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch { return; }
+          this.handleLobbyWsMessage(msg);
+        };
+        ws.onclose = () => {
+          this.lobbyWsConnected = false;
+          this.emitLobbyUpdate();
+        };
+        ws.onerror = () => {
+          this.lobbyWsConnected = false;
+          this.emitLobbyUpdate();
+        };
+      } catch {
+        this.lobbyWsConnected = false;
+      }
+    }
+
+    handleLobbyWsMessage(msg) {
+      if (msg.type === 'LOBBY_SNAPSHOT') {
+        this.onlineCount = msg.onlineCount || 1;
+        this.queueCount = msg.queueCount || 0;
+        this.publicRooms = msg.publicRooms || [];
+        this.onlinePlayers = msg.onlinePlayers || {};
+        this.emitLobbyUpdate();
+      } else if (msg.type === 'QUEUE_JOINED') {
+        this.queueCount = msg.queueCount || 1;
+        this.onQueueUpdate({ searching: true, queueCount: this.queueCount, transport: 'WS', message: '已進入雲端配對佇列，正在尋找對手...' });
+      } else if (msg.type === 'QUEUE_LEFT') {
+        this.isQueuing = false;
+        this.onQueueUpdate({ searching: false, message: '已取消隨機配對' });
+      } else if (msg.type === 'MATCH_FOUND') {
+        this.isQueuing = false;
+        this.role = msg.role;
+        this.roomCode = msg.roomCode;
+        this.connected = true;
+        this.transport = 'WS';
+        this.opponentMeta = msg.opponent || null;
+        this.onQueueUpdate({ searching: false, matched: true, roomCode: msg.roomCode, opponent: msg.opponent });
+        if (msg.role === 'HOST' && msg.guestDeck) this.onGuestDeck(msg.guestDeck);
+        this.onStatus({ status: 'CONNECTED', roomCode: msg.roomCode, transport: 'WS', message: `隨機配對成功！對手：${(msg.opponent && msg.opponent.nickname) || '線上玩家'}` });
+        this.onPeerConnected({ role: msg.role, roomCode: msg.roomCode, rulesetId: msg.rulesetId, opponent: msg.opponent });
+      } else if (msg.type === 'PEER_JOINED') {
+        this.connected = true;
+        this.transport = 'WS';
+        this.opponentMeta = msg.opponent || null;
+        this.onStatus({ status: 'CONNECTED', roomCode: this.roomCode, transport: 'WS', message: `對手「${(msg.opponent && msg.opponent.nickname) || '玩家'}」已加入房間 ${this.roomCode}！` });
+        if (this.role === 'HOST' && msg.deck) this.onGuestDeck(msg.deck);
+        this.onPeerConnected({ role: this.role, roomCode: this.roomCode, rulesetId: msg.rulesetId, opponent: msg.opponent });
+      } else if (msg.type === 'PEER_LEFT') {
+        this.connected = false;
+        this.onDisconnected('對手已離開房間');
+      } else if (msg.type === 'FRIEND_REQUEST_INCOMING') {
+        this._recordFriendRequest(msg.fromId, msg.fromName);
+      } else if (msg.type === 'FRIEND_ACCEPTED') {
+        this.onFriendEvent({ type: 'ACCEPTED', fromId: msg.fromId, fromName: msg.fromName });
+      } else if (msg.type === 'DUEL_INVITE_INCOMING') {
+        this._recordDuelInvite(msg);
+      } else if (msg.type === 'DUEL_INVITE_DECLINED') {
+        this.onFriendEvent({ type: 'INVITE_DECLINED', fromId: msg.fromId, fromName: msg.fromName });
+      } else if (msg.type === 'ERROR') {
+        this.onStatus({ status: 'ERROR', message: msg.message || '伺服器發生錯誤' });
+      } else {
+        this.handleIncomingMessage(msg);
+      }
+    }
+
+    // ---- BroadcastChannel Global Lobby (instant 2-tab Public Lobby, Matchmaking & Friends) ----
+    setupLobbyBroadcastChannel() {
+      if (typeof BroadcastChannel === 'undefined' || this.lobbyBc) return;
+      this.lobbyBc = new BroadcastChannel('NCG_GLOBAL_LOBBY_V1');
+      this.lobbyBc.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg || !msg.type || msg.senderId === this.profile.playerId) return;
+
+        if (msg.type === 'PRESENCE') {
+          this.localPeersMap[msg.playerId] = {
+            online: true,
+            playerId: msg.playerId,
+            nickname: msg.nickname,
+            status: msg.status,
+            leaderName: msg.leaderName,
+            roomCode: msg.roomCode,
+            lastSeen: Date.now(),
+          };
+          if (msg.publicRoom) {
+            this.localRoomsMap[msg.publicRoom.roomCode] = { ...msg.publicRoom, lastSeen: Date.now() };
+          }
+          this.emitLobbyUpdate();
+        } else if (msg.type === 'ROOM_CLOSED' && msg.roomCode) {
+          delete this.localRoomsMap[msg.roomCode];
+          this.emitLobbyUpdate();
+        } else if (msg.type === 'QUEUE_SEEK') {
+          // Local multi-tab instant Quick Match!
+          if (this.isQueuing && !this.connected && (msg.rulesetId === this.queueRuleset || msg.rulesetId === 'ANY' || this.queueRuleset === 'ANY')) {
+            // Tie-break deterministically so one becomes HOST and the other GUEST
+            if (this.profile.playerId < msg.playerId) {
+              const code = randomCode(6);
+              const chosenRuleset = this.queueRuleset !== 'ANY' ? this.queueRuleset : msg.rulesetId;
+              this.isQueuing = false;
+              this._cleanupQueuePeer();
+              this.role = 'HOST';
+              this.roomCode = code;
+              this.opponentMeta = { playerId: msg.playerId, nickname: msg.nickname };
+              this.setupBroadcastChannel(code);
+              this.lobbyBc.postMessage({
+                type: 'QUEUE_MATCH_OFFER',
+                senderId: this.profile.playerId,
+                targetId: msg.playerId,
+                roomCode: code,
+                rulesetId: chosenRuleset,
+                hostName: this.profile.nickname,
+              });
+              this.onQueueUpdate({ searching: false, matched: true, roomCode: code, opponent: this.opponentMeta });
+            }
+          }
+        } else if (msg.type === 'QUEUE_MATCH_OFFER' && msg.targetId === this.profile.playerId && this.isQueuing) {
+          this.isQueuing = false;
+          this._cleanupQueuePeer();
+          this.opponentMeta = { playerId: msg.senderId, nickname: msg.hostName };
+          this.onQueueUpdate({ searching: false, matched: true, roomCode: msg.roomCode, opponent: this.opponentMeta });
+          this.joinRoom(msg.roomCode, { guestDeck: this.queueDeck, rulesetId: msg.rulesetId });
+        } else if (msg.type === 'FRIEND_REQUEST' && msg.targetId === this.profile.playerId) {
+          this._recordFriendRequest(msg.fromId, msg.fromName);
+        } else if (msg.type === 'FRIEND_ACCEPT' && msg.targetId === this.profile.playerId) {
+          this.onFriendEvent({ type: 'ACCEPTED', fromId: msg.fromId, fromName: msg.fromName });
+        } else if (msg.type === 'DUEL_INVITE' && msg.targetId === this.profile.playerId) {
+          this._recordDuelInvite(msg);
+        } else if (msg.type === 'DUEL_INVITE_DECLINE' && msg.targetId === this.profile.playerId) {
+          this.onFriendEvent({ type: 'INVITE_DECLINED', fromId: msg.fromId, fromName: msg.fromName });
+        }
+      };
+    }
+
+    // ---- Personal Social Peer (Cross-Internet Friend Invites on Pure Static GitHub Pages!) ----
+    setupSocialPeer() {
+      if (typeof global.Peer !== 'function' || this.socialPeer) return;
+      try {
+        const peerId = `ncg-bandai-user-${this.profile.playerId}`;
+        const p = new global.Peer(peerId);
+        this.socialPeer = p;
+        p.on('connection', (conn) => {
+          conn.on('data', (msg) => {
+            if (!msg || !msg.type) return;
+            if (msg.type === 'PING') {
+              conn.send({ type: 'PONG', playerId: this.profile.playerId, nickname: this.profile.nickname, status: this._getSelfStatus(), roomCode: this.roomCode });
+            } else if (msg.type === 'FRIEND_REQUEST') {
+              this._recordFriendRequest(msg.fromId, msg.fromName);
+            } else if (msg.type === 'FRIEND_ACCEPT') {
+              this.onFriendEvent({ type: 'ACCEPTED', fromId: msg.fromId, fromName: msg.fromName });
+            } else if (msg.type === 'DUEL_INVITE') {
+              this._recordDuelInvite(msg);
+            } else if (msg.type === 'DUEL_INVITE_DECLINE') {
+              this.onFriendEvent({ type: 'INVITE_DECLINED', fromId: msg.fromId, fromName: msg.fromName });
+            }
+          });
+        });
+        p.on('error', () => {
+          // Silently ignore if offline or duplicate tab
+        });
+      } catch {}
+    }
+
+    _sendSocialSignal(targetId, payload) {
+      const pid = String(targetId || '').toUpperCase();
+      if (this.lobbyWsConnected && this.lobbyWs) {
+        this.lobbyWs.send(JSON.stringify(payload));
+      }
+      if (this.lobbyBc) {
+        this.lobbyBc.postMessage({ ...payload, senderId: this.profile.playerId });
+      }
+      if (!this.lobbyWsConnected && this.socialPeer && !this.socialPeer.destroyed) {
+        try {
+          const conn = this.socialPeer.connect(`ncg-bandai-user-${pid}`, { reliable: true });
+          conn.on('open', () => {
+            conn.send(payload);
+            setTimeout(() => { try { conn.close(); } catch {} }, 600);
+          });
+        } catch {}
+      }
+    }
+
+    _recordFriendRequest(fromId, fromName) {
+      const pid = String(fromId || '').toUpperCase();
+      if (!pid || pid === this.profile.playerId) return;
+      if (this.friends.some((f) => f.playerId === pid)) return;
+      if (!this.incomingFriendRequests.some((r) => r.fromId === pid)) {
+        this.incomingFriendRequests.unshift({ fromId: pid, fromName: fromName || pid, ts: Date.now() });
+        this.onFriendEvent({ type: 'REQUEST', fromId: pid, fromName: fromName || pid });
+        this.emitLobbyUpdate();
+      }
+    }
+
+    _recordDuelInvite(msg) {
+      const inv = {
+        inviteId: msg.inviteId || `INV_${Date.now()}`,
+        fromId: msg.fromId,
+        fromName: msg.fromName || msg.fromId,
+        leaderName: msg.leaderName || '',
+        roomCode: msg.roomCode,
+        rulesetId: msg.rulesetId || 'JUMP_FESTA_2027',
+        ts: Date.now(),
+      };
+      this.incomingDuelInvites = [inv, ...this.incomingDuelInvites.filter((i) => i.roomCode !== inv.roomCode)].slice(0, 5);
+      this.onDuelInvite(inv);
+      this.emitLobbyUpdate();
+    }
+
+    _getSelfStatus() {
+      if (this.connected) return 'PLAYING';
+      if (this.isQueuing) return 'QUEUING';
+      if (this.role === 'HOST' && this.roomCode) return 'WAITING';
+      return 'LOBBY';
+    }
+
+    announcePresence() {
+      const status = this._getSelfStatus();
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.lobbyWs.send(
+          JSON.stringify({
+            type: 'IDENTIFY',
+            playerId: this.profile.playerId,
+            nickname: this.profile.nickname,
+            leaderName: this._currentLeaderName,
+          })
+        );
+      }
+      if (this.lobbyBc) {
+        this.lobbyBc.postMessage({
+          type: 'PRESENCE',
+          senderId: this.profile.playerId,
+          playerId: this.profile.playerId,
+          nickname: this.profile.nickname,
+          status,
+          leaderName: this._currentLeaderName,
+          roomCode: this.roomCode,
+          publicRoom: this._currentRoomMeta && this._currentRoomMeta.isPublic && !this.connected ? this._currentRoomMeta : null,
+        });
+      }
+    }
+
+    pruneStaleLocalPeers() {
+      const now = Date.now();
+      Object.keys(this.localPeersMap).forEach((pid) => {
+        if (now - this.localPeersMap[pid].lastSeen > 9000) delete this.localPeersMap[pid];
+      });
+      Object.keys(this.localRoomsMap).forEach((code) => {
+        if (now - this.localRoomsMap[code].lastSeen > 9000) delete this.localRoomsMap[code];
+      });
+    }
+
+    getMergedPublicRooms() {
+      const map = new Map();
+      this.publicRooms.forEach((r) => map.set(r.roomCode, r));
+      Object.values(this.localRoomsMap).forEach((r) => {
+        if (!map.has(r.roomCode)) map.set(r.roomCode, r);
+      });
+      Object.values(this.peerRoomsMap).forEach((r) => {
+        if (!map.has(r.roomCode)) map.set(r.roomCode, r);
+      });
+      if (this._currentRoomMeta && this._currentRoomMeta.isPublic && this.role === 'HOST' && !this.connected) {
+        map.set(this._currentRoomMeta.roomCode, { ...this._currentRoomMeta, isSelf: true });
+      }
+      return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    emitLobbyUpdate() {
+      const mergedRooms = this.getMergedPublicRooms();
+      const localCount = 1 + Object.keys(this.localPeersMap).length;
+      const onlineCount = this.lobbyWsConnected ? Math.max(this.onlineCount, localCount) : localCount;
+      this.onLobbyUpdate({
+        wsConnected: this.lobbyWsConnected,
+        wsUrl: this.wsUrl,
+        onlineCount,
+        queueCount: this.queueCount,
+        isQueuing: this.isQueuing,
+        publicRooms: mergedRooms,
+        friends: this.getFriends(),
+        incomingFriendRequests: [...this.incomingFriendRequests],
+        incomingDuelInvites: [...this.incomingDuelInvites],
+      });
+    }
+
+    // ---- Refresh Public Rooms (WS + PeerJS Public Slot Scan) ----
+    refreshPublicRooms() {
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.lobbyWs.send(JSON.stringify({ type: 'GET_LOBBY' }));
+      }
+      this.announcePresence();
+
+      // In zero-backend GitHub Pages mode, scan public PeerJS slots 1..6!
+      if (!this.lobbyWsConnected && this.socialPeer && !this.socialPeer.destroyed) {
+        this.peerRoomsMap = {};
+        for (let slot = 1; slot <= PUBLIC_PEER_SLOTS; slot++) {
+          if (this.publicSlotIndex === slot) continue;
+          try {
+            const conn = this.socialPeer.connect(`ncg-bandai-pub-${slot}`, { reliable: true });
+            const timeout = setTimeout(() => { try { conn.close(); } catch {} }, 1800);
+            conn.on('open', () => conn.send({ type: 'QUERY_ROOM' }));
+            conn.on('data', (info) => {
+              clearTimeout(timeout);
+              if (info && info.type === 'ROOM_INFO' && info.room && info.room.roomCode !== this.roomCode) {
+                this.peerRoomsMap[slot] = info.room;
+                this.emitLobbyUpdate();
+              }
+              try { conn.close(); } catch {}
+            });
+            conn.on('error', () => clearTimeout(timeout));
+          } catch {}
+        }
+      }
+      this.emitLobbyUpdate();
+    }
+
+    _advertisePeerPublicSlot(roomMeta, slot = 1) {
+      if (this.lobbyWsConnected || typeof global.Peer !== 'function' || slot > PUBLIC_PEER_SLOTS) return;
+      this._cleanupPublicSlotPeer();
+      try {
+        const p = new global.Peer(`ncg-bandai-pub-${slot}`);
+        this.publicSlotPeer = p;
+        p.on('open', () => {
+          this.publicSlotIndex = slot;
+        });
+        p.on('connection', (conn) => {
+          conn.on('data', (msg) => {
+            if (msg && msg.type === 'QUERY_ROOM') {
+              conn.send({ type: 'ROOM_INFO', room: roomMeta });
+            }
+          });
+        });
+        p.on('error', (err) => {
+          if (err && err.type === 'unavailable-id' && slot < PUBLIC_PEER_SLOTS) {
+            this._advertisePeerPublicSlot(roomMeta, slot + 1);
+          }
+        });
+      } catch {}
+    }
+
+    _cleanupPublicSlotPeer() {
+      if (this.publicSlotPeer) {
+        try { this.publicSlotPeer.destroy(); } catch {}
+        this.publicSlotPeer = null;
+        this.publicSlotIndex = null;
+      }
+    }
+
+    // =========================================================
+    // RANDOM MATCHMAKING (WS + BROADCASTCHANNEL + PEERJS BEACON)
+    // =========================================================
+    startQuickMatch({ deck = null, rulesetId = 'JUMP_FESTA_2027', leaderId = 'N-001', leaderName = '', color = 'RED' } = {}) {
+      this.disconnectMatch();
+      this.isQueuing = true;
+      this.queueStartedAt = Date.now();
+      this.queueRuleset = rulesetId;
+      this.queueDeck = deck;
+
+      this.onQueueUpdate({ searching: true, message: '正在搜尋忍界對手...' });
+      this.emitLobbyUpdate();
+
+      // 1. WebSocket Server Queue
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.lobbyWs.send(
+          JSON.stringify({
+            type: 'JOIN_QUEUE',
+            rulesetId,
+            deck,
+            leaderId,
+            leaderName,
+            color,
+          })
+        );
+        return;
+      }
+
+      // 2. Local Multi-Tab Queue Broadcast
+      if (this.lobbyBc) {
+        this.lobbyBc.postMessage({
+          type: 'QUEUE_SEEK',
+          senderId: this.profile.playerId,
+          playerId: this.profile.playerId,
+          nickname: this.profile.nickname,
+          rulesetId,
+        });
+      }
+
+      // 3. Zero-Backend Internet P2P Matchmaking Beacon via PeerJS!
+      if (typeof global.Peer === 'function') {
+        const beaconId = `ncg-bandai-qm-${rulesetId}`;
+        this._cleanupQueuePeer();
+        try {
+          const qp = new global.Peer(beaconId);
+          this.queuePeer = qp;
+          qp.on('open', () => {
+            this.onQueueUpdate({
+              searching: true,
+              transport: 'PEERJS',
+              message: '已進入線上隨機配對佇列（等待另一位玩家按下隨機配對）...',
+            });
+          });
+          qp.on('connection', (conn) => {
+            if (!this.isQueuing) return;
+            conn.on('data', (data) => {
+              if (data && data.type === 'QM_JOIN' && this.isQueuing) {
+                const code = randomCode(6);
+                this.isQueuing = false;
+                this.opponentMeta = { playerId: data.playerId, nickname: data.nickname };
+                this._cleanupQueuePeer();
+                this.createRoom({ isPublic: false, hostDeck: deck, rulesetId, fixedRoomCode: code });
+                conn.send({ type: 'QM_ASSIGNED', roomCode: code, rulesetId, hostName: this.profile.nickname });
+                this.onQueueUpdate({ searching: false, matched: true, roomCode: code, opponent: this.opponentMeta });
+              }
+            });
+          });
+          qp.on('error', (err) => {
+            if (err && err.type === 'unavailable-id' && this.isQueuing) {
+              // Another player is ALREADY waiting at the beacon! Connect to them as Guest!
+              this._cleanupQueuePeer();
+              const joiner = new global.Peer();
+              this.queuePeer = joiner;
+              joiner.on('open', () => {
+                const conn = joiner.connect(beaconId, { reliable: true });
+                conn.on('open', () => {
+                  conn.send({ type: 'QM_JOIN', playerId: this.profile.playerId, nickname: this.profile.nickname });
+                });
+                conn.on('data', (res) => {
+                  if (res && res.type === 'QM_ASSIGNED') {
+                    this.isQueuing = false;
+                    this.opponentMeta = { nickname: res.hostName };
+                    this._cleanupQueuePeer();
+                    this.onQueueUpdate({ searching: false, matched: true, roomCode: res.roomCode, opponent: this.opponentMeta });
+                    this.joinRoom(res.roomCode, { guestDeck: deck, rulesetId: res.rulesetId });
+                  }
+                });
+              });
+            }
+          });
+        } catch {}
+      }
+    }
+
+    cancelQuickMatch() {
+      if (!this.isQueuing) return;
+      this.isQueuing = false;
+      this._cleanupQueuePeer();
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.lobbyWs.send(JSON.stringify({ type: 'LEAVE_QUEUE' }));
+      }
+      this.onQueueUpdate({ searching: false, message: '已取消隨機配對' });
+      this.emitLobbyUpdate();
+    }
+
+    _cleanupQueuePeer() {
+      if (this.queuePeer) {
+        try { this.queuePeer.destroy(); } catch {}
+        this.queuePeer = null;
+      }
+    }
+
+    // =========================================================
+    // FRIEND DUEL INVITATION
+    // =========================================================
+    inviteFriendToDuel(friendId, { deck = null, rulesetId = 'JUMP_FESTA_2027', leaderId = 'N-001', leaderName = '', color = 'RED' } = {}) {
+      const code = this.createRoom({
+        isPublic: false,
+        roomName: `${this.profile.nickname} 的好友對戰`,
+        hostDeck: deck,
+        rulesetId,
+        leaderId,
+        leaderName,
+        color,
+      });
+      this._sendSocialSignal(friendId, {
+        type: 'DUEL_INVITE',
+        targetId: String(friendId).toUpperCase(),
+        fromId: this.profile.playerId,
+        fromName: this.profile.nickname,
+        leaderName,
+        roomCode: code,
+        rulesetId,
+      });
+      return code;
+    }
+
+    acceptDuelInvite(invite, { guestDeck = null } = {}) {
+      this.incomingDuelInvites = this.incomingDuelInvites.filter((i) => i.roomCode !== invite.roomCode);
+      this.opponentMeta = { playerId: invite.fromId, nickname: invite.fromName };
+      this.joinRoom(invite.roomCode, { guestDeck, rulesetId: invite.rulesetId });
+      this.emitLobbyUpdate();
+    }
+
+    declineDuelInvite(invite) {
+      this.incomingDuelInvites = this.incomingDuelInvites.filter((i) => i.roomCode !== invite.roomCode);
+      this._sendSocialSignal(invite.fromId, {
+        type: 'DUEL_INVITE_DECLINE',
+        targetId: invite.fromId,
+        fromId: this.profile.playerId,
+        fromName: this.profile.nickname,
+      });
+      this.emitLobbyUpdate();
+    }
+
+    // =========================================================
+    // MATCH ROOM CREATION & JOINING
+    // =========================================================
     isOnline() {
       return Boolean(this.role && this.connected);
     }
@@ -49,14 +778,19 @@
       return 0;
     }
 
-    disconnect() {
+    disconnectMatch() {
+      if (this._currentRoomMeta && this.lobbyBc) {
+        this.lobbyBc.postMessage({ type: 'ROOM_CLOSED', senderId: this.profile.playerId, roomCode: this._currentRoomMeta.roomCode });
+      }
+      this._currentRoomMeta = null;
+      this._cleanupPublicSlotPeer();
+
+      if (this.lobbyWsConnected && this.lobbyWs && this.roomCode) {
+        try { this.lobbyWs.send(JSON.stringify({ type: 'LEAVE_ROOM' })); } catch {}
+      }
       if (this.bc) {
         try { this.bc.close(); } catch {}
         this.bc = null;
-      }
-      if (this.ws) {
-        try { this.ws.close(); } catch {}
-        this.ws = null;
       }
       if (this.conn) {
         try { this.conn.close(); } catch {}
@@ -70,74 +804,133 @@
       this.roomCode = null;
       this.connected = false;
       this.transport = null;
+      this.opponentMeta = null;
       this.onStatus({ status: 'IDLE', message: '尚未連線' });
+      this.announcePresence();
+      this.emitLobbyUpdate();
     }
 
-    /**
-     * Create a new online room as Host (Player 0).
-     */
-    createRoom({ wsUrl = '', hostDeck = null, rulesetId = 'JUMP_FESTA_2027' } = {}) {
-      this.disconnect();
+    disconnect() {
+      this.cancelQuickMatch();
+      this.disconnectMatch();
+    }
+
+    createRoom({
+      wsUrl = '',
+      hostDeck = null,
+      rulesetId = 'JUMP_FESTA_2027',
+      isPublic = true,
+      roomName = '',
+      leaderId = 'N-001',
+      leaderName = '漩渦鳴人',
+      color = 'RED',
+      fixedRoomCode = '',
+    } = {}) {
+      this.cancelQuickMatch();
+      this.disconnectMatch();
       this.role = 'HOST';
-      this.roomCode = generateRoomCode();
+      this.roomCode = fixedRoomCode || randomCode(6);
       this.hostDeck = hostDeck;
       this.rulesetId = rulesetId;
+
+      const meta = {
+        roomCode: this.roomCode,
+        roomName: (roomName || `${this.profile.nickname} 的對戰房`).trim().slice(0, 36),
+        isPublic: Boolean(isPublic),
+        hostId: this.profile.playerId,
+        hostName: this.profile.nickname,
+        leaderId,
+        leaderName,
+        color,
+        rulesetId,
+        status: 'WAITING',
+        createdAt: Date.now(),
+      };
+      this._currentRoomMeta = meta;
 
       // Always open BroadcastChannel for instant local multi-tab testing
       this.setupBroadcastChannel(this.roomCode);
 
-      if (wsUrl) {
-        this.connectWebSocket(wsUrl, 'HOST', this.roomCode);
+      if (wsUrl && wsUrl !== this.wsUrl) {
+        this.connectLobbyWs(wsUrl);
+      }
+
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.transport = 'WS';
+        this.lobbyWs.send(
+          JSON.stringify({
+            type: 'CREATE_ROOM',
+            roomCode: this.roomCode,
+            roomName: meta.roomName,
+            isPublic: meta.isPublic,
+            rulesetId,
+            leaderId,
+            leaderName,
+            color,
+          })
+        );
+        this.onStatus({
+          status: 'WAITING',
+          roomCode: this.roomCode,
+          transport: 'WS',
+          message: `${isPublic ? '公開' : '私人'}房間 ${this.roomCode} 已上架大廳，等待對手加入...`,
+        });
       } else if (typeof global.Peer === 'function') {
         this.setupPeerHost(this.roomCode);
+        if (meta.isPublic) this._advertisePeerPublicSlot(meta, 1);
       } else {
         this.transport = 'LOCAL';
         this.onStatus({
           status: 'WAITING',
           roomCode: this.roomCode,
           transport: 'LOCAL',
-          message: `房間 ${this.roomCode} 已建立（等待對手加入；同瀏覽器另開分頁輸入房號即可即時連線，或連網載入 PeerJS 支援跨裝置對戰）`,
+          message: `房間 ${this.roomCode} 已建立（等待對手加入；同瀏覽器另開分頁即可在大廳直接點擊加入）。`,
         });
       }
+
+      this.announcePresence();
+      this.emitLobbyUpdate();
       return this.roomCode;
     }
 
-    /**
-     * Join an existing online room as Guest (Player 1).
-     */
-    joinRoom(roomCode, { wsUrl = '', guestDeck = null } = {}) {
+    joinRoom(roomCode, { wsUrl = '', guestDeck = null, rulesetId = '' } = {}) {
       const code = (roomCode || '').trim().toUpperCase();
       if (!code) return false;
-      this.disconnect();
+      this.cancelQuickMatch();
+      this.disconnectMatch();
       this.role = 'GUEST';
       this.roomCode = code;
       this.guestDeck = guestDeck;
 
       this.setupBroadcastChannel(code);
-      // Announce join over BroadcastChannel immediately (for local multi-tab test)
       setTimeout(() => {
         if (this.bc && !this.connected) {
-          this.bc.postMessage({ type: 'HELLO_GUEST', deck: guestDeck });
+          this.bc.postMessage({
+            type: 'HELLO_GUEST',
+            deck: guestDeck,
+            guestMeta: { playerId: this.profile.playerId, nickname: this.profile.nickname },
+          });
         }
       }, 150);
 
-      if (wsUrl) {
-        this.connectWebSocket(wsUrl, 'GUEST', code);
+      if (wsUrl && wsUrl !== this.wsUrl) {
+        this.connectLobbyWs(wsUrl);
+      }
+
+      if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.transport = 'WS';
+        this.lobbyWs.send(JSON.stringify({ type: 'JOIN_ROOM', roomCode: code, deck: guestDeck }));
+        this.onStatus({ status: 'CONNECTING', roomCode: code, transport: 'WS', message: `正在加入房間 ${code}...` });
       } else if (typeof global.Peer === 'function') {
-        this.setupPeerGuest(code, guestDeck);
+        this.setupPeerGuest(code, guestDeck, rulesetId);
       } else {
         this.transport = 'LOCAL';
-        this.onStatus({
-          status: 'CONNECTING',
-          roomCode: code,
-          transport: 'LOCAL',
-          message: `正在透過本機頻道連線至房間 ${code}...`,
-        });
+        this.onStatus({ status: 'CONNECTING', roomCode: code, transport: 'LOCAL', message: `正在連線至房間 ${code}...` });
       }
       return true;
     }
 
-    // ---- Transport 1: BroadcastChannel (Zero-latency local multi-tab) ----
+    // ---- Transport 1: BroadcastChannel ----
     setupBroadcastChannel(code) {
       if (typeof BroadcastChannel === 'undefined') return;
       this.bc = new BroadcastChannel(`NCG_ROOM_${code}`);
@@ -147,30 +940,34 @@
         if (this.role === 'HOST' && msg.type === 'HELLO_GUEST') {
           this.connected = true;
           this.transport = 'LOCAL';
-          this.bc.postMessage({ type: 'HELLO_ACK' });
+          this.opponentMeta = msg.guestMeta || null;
+          this._cleanupPublicSlotPeer();
+          this.bc.postMessage({
+            type: 'HELLO_ACK',
+            hostMeta: { playerId: this.profile.playerId, nickname: this.profile.nickname },
+            rulesetId: this.rulesetId,
+          });
           this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'LOCAL', message: `對手已加入房間 ${code}！` });
           this.onGuestDeck(msg.deck);
-          this.onPeerConnected({ role: 'HOST', roomCode: code });
+          this.onPeerConnected({ role: 'HOST', roomCode: code, opponent: this.opponentMeta });
+          this.announcePresence();
         } else if (this.role === 'GUEST' && msg.type === 'HELLO_ACK') {
           this.connected = true;
           this.transport = 'LOCAL';
+          this.opponentMeta = msg.hostMeta || null;
           this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'LOCAL', message: `已連線至房間 ${code}！` });
-          this.onPeerConnected({ role: 'GUEST', roomCode: code });
+          this.onPeerConnected({ role: 'GUEST', roomCode: code, rulesetId: msg.rulesetId, opponent: this.opponentMeta });
+          this.announcePresence();
         } else {
           this.handleIncomingMessage(msg);
         }
       };
     }
 
-    // ---- Transport 2: PeerJS WebRTC P2P (Cross-internet zero-backend) ----
+    // ---- Transport 2: PeerJS WebRTC P2P ----
     setupPeerHost(code) {
       const peerId = `ncg-bandai-room-${code}`;
-      this.onStatus({
-        status: 'WAITING',
-        roomCode: code,
-        transport: 'PEERJS',
-        message: `正在建立跨網路 P2P 房間 ${code}...`,
-      });
+      this.onStatus({ status: 'WAITING', roomCode: code, transport: 'PEERJS', message: `正在建立跨網路 P2P 房間 ${code}...` });
       try {
         this.peer = new global.Peer(peerId);
         this.peer.on('open', () => {
@@ -179,17 +976,19 @@
             status: 'WAITING',
             roomCode: code,
             transport: 'PEERJS',
-            message: `線上房間 ${code} 已就緒！複製房號或邀請連結給對手即可開戰。`,
+            message: `線上房間 ${code} 已就緒！複製房號／連結給好友，或等待大廳玩家加入。`,
           });
         });
         this.peer.on('connection', (conn) => {
           this.conn = conn;
           this.connected = true;
           this.transport = 'PEERJS';
+          this._cleanupPublicSlotPeer();
           conn.on('data', (data) => {
             if (data && data.type === 'HELLO_GUEST') {
+              this.opponentMeta = data.guestMeta || null;
               this.onGuestDeck(data.deck);
-              this.onPeerConnected({ role: 'HOST', roomCode: code });
+              this.onPeerConnected({ role: 'HOST', roomCode: code, opponent: this.opponentMeta });
             } else {
               this.handleIncomingMessage(data);
             }
@@ -201,14 +1000,13 @@
           this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'PEERJS', message: `對手已連線進入房間 ${code}！` });
         });
         this.peer.on('error', () => {
-          // Graceful fallback to BroadcastChannel if offline
           if (!this.connected) {
             this.transport = 'LOCAL';
             this.onStatus({
               status: 'WAITING',
               roomCode: code,
               transport: 'LOCAL',
-              message: `房間 ${code} 已建立（目前為本機/離線模式；同裝置另開分頁輸入房號即可測試連線）。`,
+              message: `房間 ${code} 已建立（同瀏覽器分頁可直接在公開大廳點加入）。`,
             });
           }
         });
@@ -217,7 +1015,7 @@
       }
     }
 
-    setupPeerGuest(code, guestDeck) {
+    setupPeerGuest(code, guestDeck, rulesetId) {
       this.onStatus({ status: 'CONNECTING', roomCode: code, transport: 'PEERJS', message: `正在連線至線上房間 ${code}...` });
       try {
         this.peer = new global.Peer();
@@ -227,9 +1025,13 @@
           conn.on('open', () => {
             this.connected = true;
             this.transport = 'PEERJS';
-            conn.send({ type: 'HELLO_GUEST', deck: guestDeck });
+            conn.send({
+              type: 'HELLO_GUEST',
+              deck: guestDeck,
+              guestMeta: { playerId: this.profile.playerId, nickname: this.profile.nickname },
+            });
             this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'PEERJS', message: `已成功加入房間 ${code}！` });
-            this.onPeerConnected({ role: 'GUEST', roomCode: code });
+            this.onPeerConnected({ role: 'GUEST', roomCode: code, rulesetId });
           });
           conn.on('data', (data) => this.handleIncomingMessage(data));
           conn.on('close', () => {
@@ -245,43 +1047,9 @@
       } catch {}
     }
 
-    // ---- Transport 3: Custom WebSocket Relay Server (server/ws-server.js) ----
-    connectWebSocket(wsUrl, role, code) {
-      try {
-        this.ws = new WebSocket(wsUrl);
-        this.ws.onopen = () => {
-          this.transport = 'WS';
-          this.ws.send(JSON.stringify({ type: role === 'HOST' ? 'CREATE_ROOM' : 'JOIN_ROOM', roomCode: code, deck: this.guestDeck }));
-          this.onStatus({
-            status: role === 'HOST' ? 'WAITING' : 'CONNECTING',
-            roomCode: code,
-            transport: 'WS',
-            message: role === 'HOST' ? `伺服器房間 ${code} 已建立，等待對手加入...` : `正在加入伺服器房間 ${code}...`,
-          });
-        };
-        this.ws.onmessage = (ev) => {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'PEER_JOINED') {
-            this.connected = true;
-            this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'WS', message: `雙方已於伺服器房間 ${code} 連線成功！` });
-            if (this.role === 'HOST' && msg.deck) this.onGuestDeck(msg.deck);
-            this.onPeerConnected({ role: this.role, roomCode: code });
-          } else if (msg.type === 'PEER_LEFT') {
-            this.connected = false;
-            this.onDisconnected('對手已離開房間');
-          } else {
-            this.handleIncomingMessage(msg);
-          }
-        };
-        this.ws.onerror = () => {
-          this.onStatus({ status: 'ERROR', message: `無法連線至 WebSocket 伺服器：${wsUrl}` });
-        };
-      } catch {}
-    }
-
     send(payload) {
-      if (this.transport === 'WS' && this.ws && this.ws.readyState === 1) {
-        this.ws.send(JSON.stringify(payload));
+      if (this.transport === 'WS' && this.lobbyWs && this.lobbyWs.readyState === 1) {
+        this.lobbyWs.send(JSON.stringify(payload));
       } else if (this.transport === 'PEERJS' && this.conn && this.conn.open) {
         this.conn.send(payload);
       } else if (this.bc) {
@@ -291,36 +1059,21 @@
 
     /**
      * Redact private/hidden zones before transmitting state to Guest (Player 1).
-     * Guarantees Guest cannot inspect Host's hand, Host's face-down set supports,
-     * or either player's unrevealed deck cards even via network DevTools!
      */
     sanitizeStateForGuest(state) {
       const safe = JSON.parse(
         JSON.stringify(state, (key, value) => (typeof value === 'function' ? undefined : value))
       );
 
-      // Redact Host (Player 0) private hand & face-down set supports
       if (safe.players && safe.players[0]) {
-        safe.players[0].hand = safe.players[0].hand.map((c) => ({
-          uid: c.uid,
-          owner: 0,
-          hidden: true,
-        }));
-        safe.players[0].supports = safe.players[0].supports.map((s) => ({
-          uid: s.uid,
-          owner: 0,
-          hidden: true,
-        }));
+        safe.players[0].hand = safe.players[0].hand.map((c) => ({ uid: c.uid, owner: 0, hidden: true }));
+        safe.players[0].supports = safe.players[0].supports.map((s) => ({ uid: s.uid, owner: 0, hidden: true }));
       }
-
-      // Redact both players' unrevealed deck order
       if (safe.players) {
         safe.players.forEach((p, idx) => {
           p.deck = p.deck.map((c) => ({ uid: c.uid, owner: idx, hidden: true }));
         });
       }
-
-      // Hide Host's private Scry / Hand prompts from Guest
       if (safe.pendingPrompt && safe.pendingPrompt.playerIdx === 0) {
         safe.pendingPrompt = {
           type: 'OPPONENT_THINKING',
@@ -328,14 +1081,12 @@
           title: '等待對手選擇效果目標中...',
         };
       }
-
       return safe;
     }
 
     broadcastState(state) {
       if (this.role !== 'HOST' || !this.connected) return;
-      const sanitized = this.sanitizeStateForGuest(state);
-      this.send({ type: 'STATE_SYNC', state: sanitized });
+      this.send({ type: 'STATE_SYNC', state: this.sanitizeStateForGuest(state) });
     }
 
     sendAction(action, args = {}) {

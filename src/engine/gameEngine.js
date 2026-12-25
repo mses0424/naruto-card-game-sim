@@ -108,6 +108,7 @@
         ],
         battle: null,
         chain: null, // { trigger: 'MAIN'|'ATTACK'|'LAST_CHANCE', links: [], priorityPlayer: 0|1, passedCount: 0 }
+        pendingChainResume: null,
         pendingPrompt: null,
         winner: null,
         winReason: null,
@@ -189,7 +190,12 @@
         prompt.onConfirm(answer);
       }
 
-      this.checkWinCondition();
+      if (!this.state.pendingPrompt && this.state.pendingChainResume) {
+        this.continueChainResolution();
+      }
+      if (!this.state.pendingPrompt) {
+        this.checkWinCondition();
+      }
       this.notify();
     }
 
@@ -624,7 +630,9 @@
       const handler = NCG.CARD_EFFECTS[leaderDef.effectId];
       const ok = handler.execute(this, playerIdx, targetOrArg);
       if (ok) {
-        this.checkWinCondition();
+        if (!this.state.pendingPrompt) {
+          this.checkWinCondition();
+        }
         this.notify();
       }
       return ok;
@@ -796,7 +804,7 @@
       if (!chain || chain.priorityPlayer !== playerIdx) return false;
 
       chain.passedCount += 1;
-      if (chain.passedCount >= 2 || (chain.links.length === 0 && chain.passedCount >= 1)) {
+      if (chain.passedCount >= 2) {
         this.resolveChain();
       } else {
         chain.priorityPlayer = 1 - playerIdx;
@@ -830,6 +838,8 @@
 
     /**
      * Resolve Chain backwards (LIFO — Last In, First Out)!
+     * Pauses cleanly if a link opens a pendingPrompt (e.g. Suigetsu Scry),
+     * and resumes via continueChainResolution() once the prompt is answered.
      */
     resolveChain() {
       const chain = this.state.chain;
@@ -840,26 +850,49 @@
 
       if (links.length > 0) {
         this.log(`⛓️ 雙方結束連鎖宣言，開始【後進先出 (LIFO)】逆向結算（共 ${links.length} 環）！`);
-        for (let i = links.length - 1; i >= 0; i--) {
-          const link = links[i];
-          if (link.negated) {
-            this.state.players[link.playerIdx].trash.push(link.cardInst);
-            this.log(`🚫 【Chain ${link.linkNo}】《${link.cardInst.def.support.nameZh}》已被無效化，送至棄牌區！`);
-            continue;
-          }
-          const handler = NCG.CARD_EFFECTS[link.cardInst.def.effectId];
-          let res = { keptOnField: false };
-          if (handler && typeof handler.resolve === 'function') {
-            res = handler.resolve(this, link, links, i) || { keptOnField: false };
-          }
-          if (!res.keptOnField) {
-            this.state.players[link.playerIdx].trash.push(link.cardInst);
-          }
+      }
+      this.state.pendingChainResume = { trigger, links, nextIndex: links.length - 1 };
+      this.continueChainResolution();
+      this.notify();
+    }
+
+    continueChainResolution() {
+      const resume = this.state.pendingChainResume;
+      if (!resume) return;
+
+      while (resume.nextIndex >= 0) {
+        if (this.state.winner !== null) {
+          this.state.pendingChainResume = null;
+          return;
+        }
+        const i = resume.nextIndex;
+        resume.nextIndex -= 1;
+        const link = resume.links[i];
+
+        if (link.negated) {
+          this.state.players[link.playerIdx].trash.push(link.cardInst);
+          this.log(`🚫 【Chain ${link.linkNo}】《${link.cardInst.def.support.nameZh}》已被無效化，送至棄牌區！`);
+          continue;
+        }
+        const handler = NCG.CARD_EFFECTS[link.cardInst.def.effectId];
+        let res = { keptOnField: false };
+        if (handler && typeof handler.resolve === 'function') {
+          res = handler.resolve(this, link, resume.links, i) || { keptOnField: false };
+        }
+        if (!res.keptOnField) {
+          this.state.players[link.playerIdx].trash.push(link.cardInst);
+        }
+
+        // If the resolving link opened an interactive prompt (e.g. Suigetsu Scry), pause until answered
+        if (this.state.pendingPrompt) {
+          return;
         }
       }
 
+      const trigger = resume.trigger;
+      this.state.pendingChainResume = null;
+
       if (this.checkWinCondition()) {
-        this.notify();
         return;
       }
 
@@ -869,7 +902,6 @@
       } else if (trigger === 'LAST_CHANCE') {
         this.finishEndPhase();
       }
-      this.notify();
     }
 
     // =========================================================
@@ -927,8 +959,9 @@
         }
       }
 
-      // Open Defensive Support Cut-In Window for Defender!
+      // Open Support Cut-In Window during Attack (Defender priority first; if Defender has none, Attacker may still activate [Quick] Supports!)
       const defSupports = this.getActivatableSupports(oppIdx, 'ATTACK');
+      const atkSupports = this.getActivatableSupports(attackerPlayerIdx, 'ATTACK');
       if (defSupports.length > 0) {
         this.state.chain = {
           trigger: 'ATTACK',
@@ -936,7 +969,15 @@
           priorityPlayer: oppIdx,
           passedCount: 0,
         };
-        this.log(`🛡️ 進入【支援反擊窗口】：${this.pName(oppIdx)} 可發動蓋放的支援忍術！`);
+        this.log(`🛡️ 進入【支援反擊窗口】：${this.pName(oppIdx)} 優先決定是否發動蓋放的支援忍術！`);
+      } else if (atkSupports.length > 0) {
+        this.state.chain = {
+          trigger: 'ATTACK',
+          links: [],
+          priorityPlayer: attackerPlayerIdx,
+          passedCount: 1,
+        };
+        this.log(`⚡ 進入【攻擊支援窗口】：防守方無可發動支援，${this.pName(attackerPlayerIdx)} 可發動【快攻 (Quick)】支援！`);
       } else {
         this.resolveBattleDamage();
       }
@@ -1051,6 +1092,7 @@
       this.state.winReason = reason;
       this.state.phase = NCG.PHASES.GAME_OVER;
       this.state.chain = null;
+      this.state.pendingChainResume = null;
       this.state.battle = null;
       this.state.pendingPrompt = null;
       this.emitVfx('VICTORY', { winnerIdx, text: `${this.pName(winnerIdx)} 勝利！` });

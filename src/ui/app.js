@@ -45,11 +45,29 @@
     p1DeckId: 'DEMO_BLUE_SASUKE',
     savedDecks: loadSavedDecks(),
 
-    // Online multiplayer state
-    onlineStatus: { status: 'IDLE', roomCode: '', message: '尚未連線。可建立房間取得房號，或輸入房號加入對手房間。' },
+    // Online multiplayer, lobby, matchmaking & friends state
+    onlineStatus: { status: 'IDLE', roomCode: '', message: '尚未連線。可直接按「隨機配對」、從公開大廳點房間加入，或建立自己的房間。' },
     joinRoomInput: '',
+    roomNameInput: '',
+    roomIsPublic: true,
     wsServerUrl: '',
     guestReceivedDeck: null,
+    queueState: { searching: false, message: '' },
+    queueElapsedSec: 0,
+    queueRulesetMode: 'SAME', // 'SAME' | 'ANY'
+    lobbyData: {
+      wsConnected: false,
+      onlineCount: 1,
+      queueCount: 0,
+      isQueuing: false,
+      publicRooms: [],
+      friends: [],
+      incomingFriendRequests: [],
+      incomingDuelInvites: [],
+    },
+    friendIdInput: '',
+    friendNickInput: '',
+    friendToastMsg: '',
 
     // Interactive arena state
     selectedHandUid: null,
@@ -81,6 +99,33 @@
   let engine = null;
   let ai = null;
   let net = null;
+  let queueTickTimer = null;
+
+  function showSocialNotice(text) {
+    appState.friendToastMsg = text;
+    renderSocialToasts();
+    setTimeout(() => {
+      if (appState.friendToastMsg === text) {
+        appState.friendToastMsg = '';
+        renderSocialToasts();
+      }
+    }, 4500);
+  }
+
+  function startQueueTimer() {
+    if (queueTickTimer) clearInterval(queueTickTimer);
+    appState.queueElapsedSec = 0;
+    queueTickTimer = setInterval(() => {
+      if (!appState.queueState.searching) {
+        clearInterval(queueTickTimer);
+        queueTickTimer = null;
+        return;
+      }
+      appState.queueElapsedSec += 1;
+      const el = document.getElementById('qm-timer-text');
+      if (el) el.textContent = `已等待 ${appState.queueElapsedSec} 秒`;
+    }, 1000);
+  }
 
   function init() {
     engine = new NCG.NarutoGameEngine({
@@ -101,15 +146,22 @@
     net = new NCG.OnlineMatchClient({
       onStatus: (info) => {
         appState.onlineStatus = info;
-        renderHub();
+        safeUpdateHub();
       },
       onGuestDeck: (deck) => {
         appState.guestReceivedDeck = deck;
       },
-      onPeerConnected: ({ role }) => {
+      onPeerConnected: ({ role, rulesetId }) => {
+        if (rulesetId && NCG.RULESETS[rulesetId]) {
+          appState.rulesetId = rulesetId;
+          const sel = document.getElementById('ruleset-select');
+          if (sel) sel.value = rulesetId;
+        }
         appState.mode = 'ONLINE_PVP';
+        appState.queueState = { searching: false, message: '' };
         if (role === 'HOST') startOnlineHostMatch();
         switchTab('arena');
+        renderSocialToasts();
       },
       onStateSync: (remoteState) => {
         engine.state = remoteState;
@@ -125,8 +177,35 @@
       },
       onDisconnected: (reason) => {
         appState.onlineStatus = { status: 'IDLE', roomCode: '', message: reason };
-        renderHub();
+        safeUpdateHub();
         renderArena();
+      },
+      onLobbyUpdate: (data) => {
+        appState.lobbyData = data;
+        safeUpdateHub();
+        renderSocialToasts();
+      },
+      onQueueUpdate: (q) => {
+        appState.queueState = q;
+        if (q.searching) {
+          startQueueTimer();
+        } else if (queueTickTimer) {
+          clearInterval(queueTickTimer);
+          queueTickTimer = null;
+        }
+        if (q.matched) {
+          showSocialNotice(`⚡ 隨機配對成功！正在進入房間 ${q.roomCode}...`);
+        }
+        safeUpdateHub();
+      },
+      onFriendEvent: (ev) => {
+        if (ev.type === 'REQUEST') showSocialNotice(`🤝 「${ev.fromName}」(${ev.fromId}) 想加你為好友！`);
+        if (ev.type === 'ACCEPTED') showSocialNotice(`✅ 「${ev.fromName}」已接受你的好友邀請！`);
+        if (ev.type === 'INVITE_DECLINED') showSocialNotice(`📩 「${ev.fromName}」暫時婉拒了對戰邀請。`);
+      },
+      onDuelInvite: (inv) => {
+        showSocialNotice(`⚔️ 好友「${inv.fromName}」向你發起對戰邀請！`);
+        renderSocialToasts();
       },
     });
 
@@ -134,12 +213,99 @@
     const inviteRoom = params.get('room');
     if (inviteRoom) appState.joinRoomInput = inviteRoom.toUpperCase();
 
+    const initDeck = getDeckConfig(appState.p0DeckId);
+    const initLeader = NCG.getCard(initDeck.leaderId, appState.rulesetId, appState.cardLang);
+    net.setLeaderMeta(initLeader ? initLeader.nameZh : '');
+    net.initLobby({ wsUrl: appState.wsServerUrl });
+
     bindTopControls();
     startLocalMatch('VS_AI', false);
     renderHub();
+    renderSocialToasts();
     renderGallery();
     renderDeckBuilder();
     renderRulesTab();
+  }
+
+  function safeUpdateHub() {
+    if (appState.activeTab !== 'hub') return;
+    const active = document.activeElement;
+    const isTypingInHub =
+      active &&
+      active.closest &&
+      active.closest('#view-hub') &&
+      (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA');
+    if (isTypingInHub) {
+      renderHubDynamicPanels();
+    } else {
+      renderHub();
+    }
+  }
+
+  function renderSocialToasts() {
+    const root = document.getElementById('social-toast-root');
+    if (!root || !net) return;
+    const invites = appState.lobbyData.incomingDuelInvites || [];
+    const reqs = appState.lobbyData.incomingFriendRequests || [];
+    const items = [];
+
+    invites.forEach((inv) => {
+      items.push(`
+        <div class="social-toast invite">
+          <div class="social-toast-body">
+            <strong>⚔️ 好友對戰邀請</strong>
+            <span>「${inv.fromName}」(${inv.fromId}) 邀請你對戰！${inv.leaderName ? ` · 領袖：${inv.leaderName}` : ''}</span>
+          </div>
+          <div class="social-toast-actions">
+            <button class="btn btn-primary" data-accept-invite="${inv.roomCode}">接受開戰</button>
+            <button class="btn" data-decline-invite="${inv.roomCode}">婉拒</button>
+          </div>
+        </div>
+      `);
+    });
+
+    reqs.forEach((r) => {
+      items.push(`
+        <div class="social-toast request">
+          <div class="social-toast-body">
+            <strong>🤝 新好友申請</strong>
+            <span>「${r.fromName}」(${r.fromId}) 想加你為好友</span>
+          </div>
+          <div class="social-toast-actions">
+            <button class="btn btn-green" data-accept-friend="${r.fromId}" data-accept-name="${r.fromName}">接受</button>
+            <button class="btn" data-decline-friend="${r.fromId}">忽略</button>
+          </div>
+        </div>
+      `);
+    });
+
+    if (appState.friendToastMsg) {
+      items.push(`<div class="social-toast info"><span>${appState.friendToastMsg}</span></div>`);
+    }
+
+    root.innerHTML = items.join('');
+
+    root.querySelectorAll('[data-accept-invite]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inv = (appState.lobbyData.incomingDuelInvites || []).find((i) => i.roomCode === btn.dataset.acceptInvite);
+        if (inv) net.acceptDuelInvite(inv, { guestDeck: getDeckConfig(appState.p0DeckId) });
+      });
+    });
+    root.querySelectorAll('[data-decline-invite]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inv = (appState.lobbyData.incomingDuelInvites || []).find((i) => i.roomCode === btn.dataset.declineInvite);
+        if (inv) net.declineDuelInvite(inv);
+      });
+    });
+    root.querySelectorAll('[data-accept-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        net.acceptFriendRequest(btn.dataset.acceptFriend, btn.dataset.acceptName);
+        showSocialNotice(`✅ 已與「${btn.dataset.acceptName}」成為好友！`);
+      });
+    });
+    root.querySelectorAll('[data-decline-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => net.declineFriendRequest(btn.dataset.declineFriend));
+    });
   }
 
   function bindTopControls() {
@@ -312,24 +478,212 @@
   }
 
   // =========================================================
-  // VIEW 1: ORIGINAL BRIGHT WARM-SKIN HOME HUB
   // =========================================================
+  // VIEW 1: ORIGINAL BRIGHT WARM-SKIN HOME HUB (PUBLIC LOBBY + QUICK MATCH + FRIENDS)
+  // =========================================================
+  function renderHubDynamicPanels() {
+    const lobby = appState.lobbyData || {};
+    const statsEl = document.getElementById('lobby-live-stats');
+    if (statsEl) {
+      statsEl.innerHTML = `
+        <span class="live-pill ${lobby.wsConnected ? 'ws' : 'p2p'}">
+          <span class="dot"></span>
+          ${lobby.wsConnected ? '雲端大廳伺服器已連線' : 'P2P / 本機大廳運作中'}
+        </span>
+        <span class="live-pill">在線玩家：${lobby.onlineCount || 1} 人</span>
+        <span class="live-pill">公開房間：${(lobby.publicRooms || []).length} 間</span>
+      `;
+    }
+
+    const roomsEl = document.getElementById('public-rooms-list');
+    if (roomsEl) {
+      const rooms = lobby.publicRooms || [];
+      if (rooms.length === 0) {
+        roomsEl.innerHTML = `<div class="empty-lobby-box">目前大廳尚無公開房間。點擊上方「建立房間」成為房主，或直接使用「⚡ 隨機配對」快速開戰！</div>`;
+      } else {
+        roomsEl.innerHTML = rooms
+          .map((r) => {
+            const rLeader = NCG.getCard(r.leaderId || 'N-001', r.rulesetId || appState.rulesetId, appState.cardLang);
+            const isWaiting = r.status !== 'PLAYING';
+            const rulesLabel = r.rulesetId === 'GEN_CON_2026' ? 'Gen Con 2026' : 'JF 2027';
+            const isFriend = (lobby.friends || []).some((f) => f.playerId === r.hostId);
+            return `
+              <div class="public-room-row ${r.isSelf ? 'self-room' : ''}">
+                <div class="pub-room-left">
+                  <div class="pub-room-avatar">${rLeader ? `<img src="${rLeader.image}" alt="${rLeader.nameZh}" />` : ''}</div>
+                  <div class="pub-room-info">
+                    <div class="pub-room-title">
+                      <strong>${r.roomName || `${r.hostName} 的房間`}</strong>
+                      <span class="room-tag ${isWaiting ? 'wait' : 'busy'}">${isWaiting ? '等待對手' : '對戰中'}</span>
+                      <span class="room-tag rule">${rulesLabel}</span>
+                    </div>
+                    <div class="pub-room-sub">
+                      房主：${r.hostName} (${r.hostId}) · 領袖：${r.leaderName || (rLeader && rLeader.nameZh) || '領袖'} · 房號 <code>${r.roomCode}</code>
+                    </div>
+                  </div>
+                </div>
+                <div class="pub-room-actions">
+                  ${
+                    !r.isSelf && r.hostId && !isFriend
+                      ? `<button class="btn" data-pub-add-friend="${r.hostId}" data-pub-host-name="${r.hostName}" title="加房主為好友">+ 好友</button>`
+                      : ''
+                  }
+                  ${
+                    r.isSelf
+                      ? `<span style="font-size:11.5px;color:var(--accent);font-weight:700;">你的房間</span>`
+                      : isWaiting
+                      ? `<button class="btn btn-primary" data-pub-join="${r.roomCode}">加入對戰</button>`
+                      : `<button class="btn" disabled>進行中</button>`
+                  }
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+
+        roomsEl.querySelectorAll('[data-pub-join]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            net.joinRoom(btn.dataset.pubJoin, { wsUrl: appState.wsServerUrl, guestDeck: getDeckConfig(appState.p0DeckId) });
+            renderHub();
+          });
+        });
+        roomsEl.querySelectorAll('[data-pub-add-friend]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const res = net.addFriend(btn.dataset.pubAddFriend, btn.dataset.pubHostName);
+            showSocialNotice(res.message);
+          });
+        });
+      }
+    }
+
+    const friendsEl = document.getElementById('friends-list-box');
+    if (friendsEl) {
+      const friends = lobby.friends || [];
+      const reqs = lobby.incomingFriendRequests || [];
+      const statusTextMap = {
+        LOBBY: '🟢 在線大廳',
+        QUEUING: '⏳ 配對中',
+        WAITING: '🟡 等待開戰',
+        PLAYING: '⚔️ 對戰中',
+        OFFLINE: '⚫ 離線',
+      };
+
+      const reqHtml =
+        reqs.length > 0
+          ? `<div class="friend-req-box">
+               <div class="friend-req-title">待確認好友申請 (${reqs.length})</div>
+               ${reqs
+                 .map(
+                   (r) => `
+                   <div class="friend-row">
+                     <div>
+                       <strong>${r.fromName}</strong>
+                       <span class="friend-id-tag">${r.fromId}</span>
+                     </div>
+                     <div style="display:flex;gap:5px;">
+                       <button class="btn btn-green" data-f-accept="${r.fromId}" data-f-name="${r.fromName}">接受</button>
+                       <button class="btn" data-f-decline="${r.fromId}">忽略</button>
+                     </div>
+                   </div>`
+                 )
+                 .join('')}
+             </div>`
+          : '';
+
+      const listHtml =
+        friends.length === 0
+          ? `<div class="empty-lobby-box">還沒有好友。把你的好友代碼複製給朋友，或在上方輸入對方的代碼（如 <code>NCG-A7K2</code>）即可加入並一鍵邀請對戰！</div>`
+          : friends
+              .map(
+                (f) => `
+                <div class="friend-row">
+                  <div class="friend-info">
+                    <div class="friend-name-line">
+                      <strong>${f.liveNickname || f.nickname}</strong>
+                      <span class="friend-id-tag">${f.playerId}</span>
+                    </div>
+                    <div class="friend-status-line ${f.online ? 'online' : 'offline'}">
+                      ${statusTextMap[f.status] || '⚫ 離線'}${f.leaderName ? ` · ${f.leaderName}` : ''}
+                    </div>
+                  </div>
+                  <div class="friend-actions">
+                    ${
+                      f.status === 'WAITING' && f.roomCode
+                        ? `<button class="btn btn-green" data-f-join="${f.roomCode}">加入房間</button>`
+                        : `<button class="btn btn-primary" data-f-invite="${f.playerId}">邀請對戰</button>`
+                    }
+                    <button class="btn" data-f-remove="${f.playerId}" title="移除好友">✕</button>
+                  </div>
+                </div>`
+              )
+              .join('');
+
+      friendsEl.innerHTML = reqHtml + listHtml;
+
+      friendsEl.querySelectorAll('[data-f-accept]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          net.acceptFriendRequest(btn.dataset.fAccept, btn.dataset.fName);
+          showSocialNotice(`✅ 已加入好友「${btn.dataset.fName}」！`);
+        });
+      });
+      friendsEl.querySelectorAll('[data-f-decline]').forEach((btn) => {
+        btn.addEventListener('click', () => net.declineFriendRequest(btn.dataset.fDecline));
+      });
+      friendsEl.querySelectorAll('[data-f-join]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          net.joinRoom(btn.dataset.fJoin, { wsUrl: appState.wsServerUrl, guestDeck: getDeckConfig(appState.p0DeckId) });
+          renderHub();
+        });
+      });
+      friendsEl.querySelectorAll('[data-f-invite]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const equipped = getDeckConfig(appState.p0DeckId);
+          const lDef = NCG.getCard(equipped.leaderId, appState.rulesetId, appState.cardLang);
+          const code = net.inviteFriendToDuel(btn.dataset.fInvite, {
+            deck: equipped,
+            rulesetId: appState.rulesetId,
+            leaderId: lDef.id,
+            leaderName: lDef.nameZh,
+            color: lDef.color,
+          });
+          showSocialNotice(`⚔️ 已建立好友對戰房 ${code} 並向 ${btn.dataset.fInvite} 送出邀請！`);
+          renderHub();
+        });
+      });
+      friendsEl.querySelectorAll('[data-f-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => net.removeFriend(btn.dataset.fRemove));
+      });
+    }
+  }
+
   function renderHub() {
     const el = document.getElementById('view-hub');
     const allDecks = getAllDeckOptions();
     const equipped = getDeckConfig(appState.p0DeckId);
     const leaderDef = NCG.getCard(equipped.leaderId, appState.rulesetId, appState.cardLang);
+    const profile = net ? net.getProfile() : { playerId: 'NCG-0000', nickname: '忍者玩家' };
     const inviteUrl = appState.onlineStatus.roomCode
       ? `${window.location.origin}${window.location.pathname}?room=${appState.onlineStatus.roomCode}`
       : '';
+    const searching = Boolean(appState.queueState && appState.queueState.searching);
 
     el.innerHTML = `
       <div class="hub-shell">
         <div class="hub-welcome">
-          <div>
-            <h2>火影忍者卡牌遊戲 · 線上對戰模擬器</h2>
-            <p>支援自己與自己雙手練習、開房連線對戰、單人練習 AI，以及日文版／英文版官方卡圖切換。</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <div>
+              <h2>火影忍者卡牌遊戲 · 線上對戰大廳</h2>
+              <p>支援隨機配對、公開對戰大廳、好友系統與直接邀請、自我雙手練習、AI 實戰及 JP／EN 官方卡圖。</p>
+            </div>
+            <div class="profile-bar">
+              <span class="profile-badge">我的好友代碼：<strong id="my-friend-id">${profile.playerId}</strong></span>
+              <button class="btn" id="btn-copy-my-id" style="padding:4px 9px;">複製代碼</button>
+              <input class="text-input profile-nick-input" id="input-player-nick" value="${profile.nickname}" placeholder="設定玩家暱稱" maxlength="20" />
+              <button class="btn btn-warm" id="btn-save-nick" style="padding:4px 10px;">更新暱稱</button>
+            </div>
+            <div id="lobby-live-stats" class="lobby-live-stats"></div>
           </div>
+
           <div class="hub-deck-picker">
             <div class="equipped-thumb">
               <img src="${leaderDef.image}" alt="${leaderDef.nameZh}" />
@@ -340,98 +694,221 @@
                 ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p0DeckId ? 'selected' : ''}>我方：${d.name}</option>`).join('')}
               </select>
               <select id="hub-p1-deck" class="select-ctrl">
-                ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>對手：${d.name}</option>`).join('')}
+                ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>對手(練習)：${d.name}</option>`).join('')}
               </select>
             </div>
           </div>
         </div>
 
         <div class="hub-two-col">
-          <div class="warm-panel">
-            <div class="warm-panel-title">開始對戰與練習</div>
-
-            <div class="play-option-row">
-              <div>
-                <h4>自我對戰（自己跟自己）</h4>
-                <p>同時操控上下兩邊桌墊、手牌與支援連鎖，最適合練習規則與測試牌組流暢度。</p>
+          <!-- LEFT: QUICK MATCH + PUBLIC LOBBY + LOCAL PRACTICE -->
+          <div style="display:flex;flex-direction:column;gap:14px;">
+            <div class="warm-panel quickmatch-panel">
+              <div class="warm-panel-title" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>⚡ 隨機配對對戰（Quick Match）</span>
+                <select id="qm-rule-mode" class="select-ctrl" style="font-size:11.5px;padding:3px 8px;">
+                  <option value="SAME" ${appState.queueRulesetMode === 'SAME' ? 'selected' : ''}>配對相同規則 (${appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con' : 'JF 2027'})</option>
+                  <option value="ANY" ${appState.queueRulesetMode === 'ANY' ? 'selected' : ''}>不限規則（最快配對）</option>
+                </select>
               </div>
-              <button class="btn btn-primary" id="hub-start-solo">開始自我對戰</button>
+              ${
+                searching
+                  ? `<div class="qm-searching-box">
+                       <div>
+                         <strong style="color:#8c3d15;">🔍 正在配對線上忍界對手...</strong>
+                         <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+                           ${appState.queueState.message || '尋找中'} · <span id="qm-timer-text">已等待 ${appState.queueElapsedSec} 秒</span>
+                         </div>
+                       </div>
+                       <button class="btn btn-danger" id="btn-cancel-qm">取消配對</button>
+                     </div>`
+                  : `<div class="play-option-row" style="background:linear-gradient(135deg,#fff7ed,#fdebd8);border-color:var(--border-strong);">
+                       <div>
+                         <h4>一鍵自動配對線上玩家</h4>
+                         <p>使用目前裝備的「${equipped.name}」自動尋找其他線上的忍界玩家立即開局（支援 GitHub Pages P2P 與 WebSocket 伺服器）。</p>
+                       </div>
+                       <button class="btn btn-primary" id="btn-start-qm" style="padding:9px 16px;font-size:13px;">開始隨機配對</button>
+                     </div>`
+              }
+
+              <div class="play-option-row">
+                <div>
+                  <h4>自我對戰（自己跟自己）</h4>
+                  <p>同時操控上下兩邊桌墊與連鎖，最適合練習規則與測試牌組。</p>
+                </div>
+                <button class="btn btn-warm" id="hub-start-solo">開始自我對戰</button>
+              </div>
+
+              <div class="play-option-row">
+                <div>
+                  <h4>單人練習（對戰 AI）</h4>
+                  <p>由電腦操作上方桌墊對手牌組，隨時演練。</p>
+                </div>
+                <button class="btn" id="hub-start-ai">開始對戰 AI</button>
+              </div>
+
+              <div class="hub-quick-links">
+                <button class="quick-tile" id="hub-open-gallery">
+                  <strong>卡牌圖鑑</strong>
+                  <span>31 張官方卡（JP / EN）</span>
+                </button>
+                <button class="quick-tile" id="hub-open-db">
+                  <strong>組牌組</strong>
+                  <span>自訂並儲存多副牌組</span>
+                </button>
+                <button class="quick-tile" id="hub-open-rules">
+                  <strong>規則說明</strong>
+                  <span>最新官方完整規則</span>
+                </button>
+              </div>
             </div>
 
-            <div class="play-option-row">
-              <div>
-                <h4>單人練習（對戰 AI）</h4>
-                <p>由電腦操作上方桌墊對手牌組，隨時進行實戰演練。</p>
+            <!-- PUBLIC ROOM LOBBY -->
+            <div class="warm-panel">
+              <div class="warm-panel-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span>🌐 公開對戰大廳（Public Lobby）</span>
+                <button class="btn" id="btn-refresh-lobby" style="padding:4px 10px;">重新整理大廳</button>
               </div>
-              <button class="btn btn-warm" id="hub-start-ai">開始對戰 AI</button>
-            </div>
 
-            <div class="hub-quick-links">
-              <button class="quick-tile" id="hub-open-gallery">
-                <strong>卡牌圖鑑</strong>
-                <span>31 張官方卡（JP / EN）</span>
-              </button>
-              <button class="quick-tile" id="hub-open-db">
-                <strong>組牌組</strong>
-                <span>自訂並儲存多副牌組</span>
-              </button>
-              <button class="quick-tile" id="hub-open-rules">
-                <strong>規則與區域</strong>
-                <span>三排桌墊配置與流程</span>
-              </button>
+              <div class="room-block">
+                <div class="create-room-row">
+                  <input class="text-input" id="lobby-room-name" placeholder="房間標題（選填，例如：新手切磋歡迎）" value="${appState.roomNameInput}" maxlength="32" />
+                  <label class="pub-toggle-label">
+                    <input type="checkbox" id="lobby-room-public" ${appState.roomIsPublic ? 'checked' : ''} />
+                    <span>公開顯示於大廳</span>
+                  </label>
+                  <button class="btn btn-primary" id="lobby-btn-create">建立房間</button>
+                  ${net && net.role ? `<button class="btn btn-danger" id="lobby-btn-leave">關閉房間</button>` : ''}
+                </div>
+                ${
+                  appState.onlineStatus.roomCode && net && net.role === 'HOST'
+                    ? `<div class="room-code-box">
+                         <span>房號：${appState.onlineStatus.roomCode}</span>
+                         <button class="btn" id="btn-copy-code">複製房號</button>
+                         <button class="btn btn-primary" id="btn-copy-link">複製邀請連結</button>
+                       </div>`
+                    : ''
+                }
+                <div style="font-size:12px;color:var(--muted);">${appState.onlineStatus.message}</div>
+              </div>
+
+              <div id="public-rooms-list" class="public-rooms-list"></div>
+
+              <div class="room-block" style="margin-top:2px;">
+                <div class="room-input-row">
+                  <input class="text-input" id="lobby-join-code" placeholder="或直接輸入 6 碼房號加入（例如 ABC123）" value="${appState.joinRoomInput}" />
+                  <button class="btn btn-dark" id="lobby-btn-join">房號加入</button>
+                </div>
+                <details style="font-size:11.5px;color:var(--muted);">
+                  <summary style="cursor:pointer;">進階：連線自架大廳 WebSocket 伺服器（選填）</summary>
+                  <div style="display:flex;gap:6px;margin-top:6px;">
+                    <input class="text-input" id="lobby-ws-url" style="flex:1;" placeholder="例如 wss://your-naruto-server.onrender.com" value="${appState.wsServerUrl}" />
+                    <button class="btn" id="btn-connect-ws">連線</button>
+                  </div>
+                </details>
+              </div>
             </div>
           </div>
 
+          <!-- RIGHT: FRIENDS SYSTEM -->
           <div class="warm-panel">
-            <div class="warm-panel-title">線上連線對戰（開房／加入）</div>
-
+            <div class="warm-panel-title">🤝 好友名單與直接挑戰</div>
             <div class="room-block">
-              <h4>建立房間（房主 P1）</h4>
-              <p style="font-size:12px;color:var(--muted);">產生 6 碼房號或邀請連結傳給朋友即可即時連線對戰與聊天。</p>
-              ${
-                appState.onlineStatus.roomCode && net && net.role === 'HOST'
-                  ? `<div class="room-code-box">
-                       <span>${appState.onlineStatus.roomCode}</span>
-                       <button class="btn" id="btn-copy-code">複製房號</button>
-                       <button class="btn btn-primary" id="btn-copy-link">複製連結</button>
-                     </div>`
-                  : ''
-              }
-              <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                <button class="btn btn-primary" id="lobby-btn-create">建立線上房間</button>
-                ${net && net.role ? `<button class="btn btn-danger" id="lobby-btn-leave">關閉房間</button>` : ''}
+              <h4>加入新好友</h4>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <div class="room-input-row">
+                  <input class="text-input" id="friend-add-id" placeholder="輸入對方好友代碼（例如 NCG-A7K2）" value="${appState.friendIdInput}" />
+                  <button class="btn btn-primary" id="btn-add-friend">+ 加好友</button>
+                </div>
+                <input class="text-input" id="friend-add-nick" placeholder="好友備註名稱（選填）" value="${appState.friendNickInput}" />
               </div>
-              <div style="font-size:12px;color:var(--muted);">${appState.onlineStatus.message}</div>
             </div>
-
-            <div class="room-block">
-              <h4>加入房間（挑戰者 P2）</h4>
-              <div class="room-input-row">
-                <input class="text-input" id="lobby-join-code" placeholder="輸入 6 碼房號（例如 ABC123）" value="${appState.joinRoomInput}" />
-                <button class="btn btn-dark" id="lobby-btn-join">加入對戰</button>
-              </div>
-              <details style="font-size:11.5px;color:var(--muted);">
-                <summary style="cursor:pointer;">進階：自架 WebSocket 伺服器網址（選填）</summary>
-                <input class="text-input" id="lobby-ws-url" style="width:100%;margin-top:6px;" placeholder="留空使用 P2P／本機連線，或填 wss://your-server.com" value="${appState.wsServerUrl}" />
-              </details>
-            </div>
+            <div id="friends-list-box" class="friends-list-box"></div>
           </div>
         </div>
       </div>
     `;
 
-    document.getElementById('hub-p0-deck').addEventListener('change', (e) => { appState.p0DeckId = e.target.value; renderHub(); });
+    renderHubDynamicPanels();
+
+    // Bind Profile & Deck events
+    document.getElementById('btn-copy-my-id').addEventListener('click', (e) => {
+      navigator.clipboard && navigator.clipboard.writeText(profile.playerId);
+      e.target.textContent = '已複製！';
+      setTimeout(() => { if (e.target) e.target.textContent = '複製代碼'; }, 1500);
+    });
+    document.getElementById('btn-save-nick').addEventListener('click', () => {
+      const val = document.getElementById('input-player-nick').value.trim();
+      if (val) {
+        net.setNickname(val);
+        showSocialNotice(`已更新玩家暱稱為「${val}」！`);
+      }
+    });
+
+    document.getElementById('hub-p0-deck').addEventListener('change', (e) => {
+      appState.p0DeckId = e.target.value;
+      const d = getDeckConfig(appState.p0DeckId);
+      const l = NCG.getCard(d.leaderId, appState.rulesetId, appState.cardLang);
+      net.setLeaderMeta(l ? l.nameZh : '');
+      renderHub();
+    });
     document.getElementById('hub-p1-deck').addEventListener('change', (e) => { appState.p1DeckId = e.target.value; renderHub(); });
+
+    // Bind Quick Match events
+    document.getElementById('qm-rule-mode').addEventListener('change', (e) => { appState.queueRulesetMode = e.target.value; });
+    const startQmBtn = document.getElementById('btn-start-qm');
+    if (startQmBtn) {
+      startQmBtn.addEventListener('click', () => {
+        const deck = getDeckConfig(appState.p0DeckId);
+        const lDef = NCG.getCard(deck.leaderId, appState.rulesetId, appState.cardLang);
+        net.startQuickMatch({
+          deck,
+          rulesetId: appState.queueRulesetMode === 'ANY' ? 'ANY' : appState.rulesetId,
+          leaderId: lDef.id,
+          leaderName: lDef.nameZh,
+          color: lDef.color,
+        });
+        renderHub();
+      });
+    }
+    const cancelQmBtn = document.getElementById('btn-cancel-qm');
+    if (cancelQmBtn) {
+      cancelQmBtn.addEventListener('click', () => {
+        net.cancelQuickMatch();
+        renderHub();
+      });
+    }
+
+    // Bind Practice & Quick Links
     document.getElementById('hub-open-db').addEventListener('click', () => switchTab('deckbuilder'));
     document.getElementById('hub-open-gallery').addEventListener('click', () => switchTab('gallery'));
     document.getElementById('hub-open-rules').addEventListener('click', () => switchTab('rules'));
     document.getElementById('hub-start-ai').addEventListener('click', () => startLocalMatch('VS_AI', true));
     document.getElementById('hub-start-solo').addEventListener('click', () => startSoloPractice());
 
+    // Bind Public Lobby & Room creation
+    document.getElementById('btn-refresh-lobby').addEventListener('click', () => {
+      net.refreshPublicRooms();
+      showSocialNotice('已重新整理公開大廳列表');
+    });
+    document.getElementById('lobby-room-name').addEventListener('input', (e) => { appState.roomNameInput = e.target.value; });
+    document.getElementById('lobby-room-public').addEventListener('change', (e) => { appState.roomIsPublic = e.target.checked; });
+
     document.getElementById('lobby-btn-create').addEventListener('click', () => {
       const wsInput = document.getElementById('lobby-ws-url');
       if (wsInput) appState.wsServerUrl = wsInput.value.trim();
-      net.createRoom({ wsUrl: appState.wsServerUrl, hostDeck: getDeckConfig(appState.p0DeckId), rulesetId: appState.rulesetId });
+      const deck = getDeckConfig(appState.p0DeckId);
+      const lDef = NCG.getCard(deck.leaderId, appState.rulesetId, appState.cardLang);
+      net.createRoom({
+        wsUrl: appState.wsServerUrl,
+        hostDeck: deck,
+        rulesetId: appState.rulesetId,
+        isPublic: appState.roomIsPublic,
+        roomName: appState.roomNameInput,
+        leaderId: lDef.id,
+        leaderName: lDef.nameZh,
+        color: lDef.color,
+      });
       renderHub();
     });
 
@@ -452,6 +929,33 @@
       appState.joinRoomInput = code;
       net.joinRoom(code, { wsUrl: appState.wsServerUrl, guestDeck: getDeckConfig(appState.p0DeckId) });
       renderHub();
+    });
+
+    const connectWsBtn = document.getElementById('btn-connect-ws');
+    if (connectWsBtn) {
+      connectWsBtn.addEventListener('click', () => {
+        const val = document.getElementById('lobby-ws-url').value.trim();
+        appState.wsServerUrl = val;
+        if (val) {
+          net.connectLobbyWs(val);
+          showSocialNotice(`正在連線至大廳伺服器：${val}`);
+        }
+      });
+    }
+
+    // Bind Add Friend
+    document.getElementById('friend-add-id').addEventListener('input', (e) => { appState.friendIdInput = e.target.value.toUpperCase(); });
+    document.getElementById('friend-add-nick').addEventListener('input', (e) => { appState.friendNickInput = e.target.value; });
+    document.getElementById('btn-add-friend').addEventListener('click', () => {
+      const idVal = document.getElementById('friend-add-id').value.trim().toUpperCase();
+      const nickVal = document.getElementById('friend-add-nick').value.trim();
+      const res = net.addFriend(idVal, nickVal);
+      showSocialNotice(res.message);
+      if (res.ok) {
+        appState.friendIdInput = '';
+        appState.friendNickInput = '';
+        renderHub();
+      }
     });
   }
 
@@ -1312,13 +1816,16 @@
     }
 
     if (s.winner !== null) {
+      const oppMeta = appState.mode === 'ONLINE_PVP' && net ? net.opponentMeta : null;
+      const canAddOpp = oppMeta && oppMeta.playerId && !(appState.lobbyData.friends || []).some((f) => f.playerId === oppMeta.playerId);
       root.innerHTML = `
         <div class="modal-backdrop">
           <div class="modal-box" style="text-align:center;max-width:460px;">
             <h2>${engine.pName(s.winner)} 獲得勝利！</h2>
             <p class="modal-hint">${s.winReason}</p>
-            <div class="modal-actions" style="justify-content:center;">
+            <div class="modal-actions" style="justify-content:center;flex-wrap:wrap;">
               <button class="btn btn-primary" id="modal-rematch">再戰一局</button>
+              ${canAddOpp ? `<button class="btn btn-green" id="modal-add-opp">+ 加對手「${oppMeta.nickname || oppMeta.playerId}」為好友</button>` : ''}
               <button class="btn" id="modal-hub">返回首頁大廳</button>
             </div>
           </div>
@@ -1328,6 +1835,15 @@
         if (appState.mode === 'ONLINE_PVP' && net.role === 'HOST') startOnlineHostMatch();
         else startLocalMatch(appState.mode, true);
       });
+      const addOppBtn = document.getElementById('modal-add-opp');
+      if (addOppBtn && oppMeta) {
+        addOppBtn.addEventListener('click', () => {
+          const res = net.addFriend(oppMeta.playerId, oppMeta.nickname);
+          showSocialNotice(res.message);
+          addOppBtn.disabled = true;
+          addOppBtn.textContent = '已加入好友 ✓';
+        });
+      }
       document.getElementById('modal-hub').addEventListener('click', () => switchTab('hub'));
       return;
     }
