@@ -432,10 +432,16 @@
     appState.activeTab = tabId;
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
     document.querySelectorAll('.view-section').forEach((sec) => sec.classList.toggle('active', sec.id === `view-${tabId}`));
+    if (tabId !== 'arena') {
+      appState.viewingTrashOwner = null;
+      const modalRoot = document.getElementById('modal-root');
+      if (modalRoot) modalRoot.innerHTML = '';
+    }
     if (tabId === 'hub') renderHub();
     if (tabId === 'arena') renderArena();
     if (tabId === 'gallery') renderGallery();
     if (tabId === 'deckbuilder') renderDeckBuilder();
+    if (tabId === 'rules') renderRulesTab();
   }
 
   function getAllDeckOptions() {
@@ -2416,7 +2422,14 @@
           addOppBtn.textContent = t('btnAddedFriend');
         });
       }
-      document.getElementById('modal-hub').addEventListener('click', () => switchTab('hub'));
+      document.getElementById('modal-hub').addEventListener('click', () => {
+        if (ai) ai.stop();
+        clearInteractiveModes();
+        if (appState.mode === 'ONLINE_PVP' && net && net.connected) {
+          net.disconnect();
+        }
+        switchTab('hub');
+      });
       return;
     }
 
