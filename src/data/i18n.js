@@ -1048,4 +1048,189 @@
     const l = langOverride || currentLang;
     return RULES_HTML[l] || RULES_HTML.zh;
   };
+
+  NCG.getPlayerDisplayName = function (player, mode = 'VS_AI', langOverride = null) {
+    if (!player) return '';
+    const l = langOverride || currentLang;
+    const leaderNm = player.leader && player.leader.def ? NCG.getCardDisplayName(player.leader.def, l) : '';
+    const idx = player.idx;
+    if (l === 'ja') {
+      const role =
+        mode === 'ONLINE_PVP'
+          ? idx === 0
+            ? 'ホストP1'
+            : 'ゲストP2'
+          : idx === 0
+          ? 'プレイヤー1'
+          : player.isAi
+          ? 'AI'
+          : 'プレイヤー2';
+      return leaderNm ? `${role}（${leaderNm}）` : role;
+    }
+    if (l === 'en') {
+      const role =
+        mode === 'ONLINE_PVP'
+          ? idx === 0
+            ? 'Host P1'
+            : 'Guest P2'
+          : idx === 0
+          ? 'Player 1'
+          : player.isAi
+          ? 'AI'
+          : 'Player 2';
+      return leaderNm ? `${role} (${leaderNm})` : role;
+    }
+    const role =
+      mode === 'ONLINE_PVP'
+        ? idx === 0
+          ? '房主 P1'
+          : '挑戰者 P2'
+        : idx === 0
+        ? '玩家 1'
+        : player.isAi
+        ? '忍界 AI'
+        : '玩家 2';
+    return leaderNm ? `${role}（${leaderNm}）` : role;
+  };
+
+  // Live Battle Log Translator (ZH -> JA / EN) so all past & synced match logs switch languages immediately!
+  const NAME_MAP = [
+    ['漩渦鳴人【EX】', 'うずまきナルト(EX)', 'Naruto Uzumaki (EX)'],
+    ['漩渦鳴人【ST01】', 'うずまきナルト(ST01)', 'Naruto Uzumaki (ST01)'],
+    ['漩渦鳴人', 'うずまきナルト', 'Naruto Uzumaki'],
+    ['宇智波佐助【EX】', 'うちはサスケ(EX)', 'Sasuke Uchiha (EX)'],
+    ['宇智波佐助【ST02】', 'うちはサスケ(ST02)', 'Sasuke Uchiha (ST02)'],
+    ['宇智波佐助', 'うちはサスケ', 'Sasuke Uchiha'],
+    ['我愛羅【ST03】', '我愛羅(ST03)', 'Gaara (ST03)'],
+    ['秋道丁次', '秋道チョウジ', 'Choji Akimichi'],
+    ['蛤蟆文太【EX】', 'ガマブン太(EX)', 'Gamabunta (EX)'],
+    ['自來也', '自来也', 'Jiraiya'],
+    ['波風湊', '波風ミナト', 'Minato Namikaze'],
+    ['奈良鹿丸', '奈良シカマル', 'Shikamaru Nara'],
+    ['旗木卡卡西', 'はたけカカシ', 'Kakashi Hatake'],
+    ['日向雛田', '日向ヒナタ', 'Hinata Hyuga'],
+    ['山中井野', '山中いの', 'Ino Yamanaka'],
+    ['宇智波鼬', 'うちはイタチ', 'Itachi Uchiha'],
+    ['宇智波止水', 'うちはシスイ', 'Shisui Uchiha'],
+    ['大蛇丸', '大蛇丸', 'Orochimaru'],
+    ['香燐', '香燐', 'Karin'],
+    ['重吾', '重吾', 'Jugo'],
+    ['春野櫻', '春野サクラ', 'Sakura Haruno'],
+    ['鬼燈水月', '鬼灯水月', 'Suigetsu Hozuki'],
+    ['萬蛇【EX】', 'マンダ(EX)', 'Manda (EX)'],
+    ['倍化之術', '倍化の術', 'Expansion Jutsu'],
+    ['螺旋丸', '螺旋丸', 'Rasengan'],
+    ['火遁・蝦蟇油炎彈', '火遁・蝦蟇油炎弾', 'Fire Style: Toad Flame Bombs'],
+    ['影真似之術', '影真似の術', 'Shadow Possession Jutsu'],
+    ['雷切', '雷切', 'Lightning Blade'],
+    ['八卦空掌', '八卦空掌', '8-Trigram Air Palm'],
+    ['千鳥', '千鳥', 'Chidori'],
+    ['別天神', '別天神', 'Koto Amatsukami'],
+    ['潛影蛇手', '潜影蛇手', 'Striking Shadow Snake'],
+    ['快咬我吧！', '早く噛め！', 'Hurry up and bite me!'],
+    ['水化之術', '水化の術', 'Water Transformation Jutsu'],
+    ['豬鹿蝶陣型', '猪鹿蝶フォーメーション', 'Ino-Shika-Cho Formation'],
+    ['宇智波一族', 'うちは一族', 'Uchiha Clan'],
+    ['忍界 AI', 'AI', 'AI'],
+    ['房主 P1', 'ホストP1', 'Host P1'],
+    ['挑戰者 P2', 'ゲストP2', 'Guest P2'],
+    ['玩家 1', 'プレイヤー1', 'Player 1'],
+    ['玩家 2', 'プレイヤー2', 'Player 2'],
+    ['JF 2027 最新版', 'JF 2027 最新版', 'JF 2027'],
+    ['Gen Con 2026 經典版', 'Gen Con 2026 初期版', 'Gen Con 2026'],
+    ['戰鬥擊倒', 'バトルKO', 'Battle K.O.'],
+    ['雷切代價', '雷切コスト', 'Lightning Blade cost'],
+    ['別天神代價', '別天神コスト', 'Koto Amatsukami cost'],
+    ['香燐回復', '香燐回復', 'Karin Heal'],
+    ['佐助【EX】登場擊倒', 'サスケ(EX)登場時KO', 'Sasuke EX On-Summon K.O.'],
+  ];
+
+  function mapEntities(str, lang) {
+    const col = lang === 'ja' ? 1 : 2;
+    let out = str;
+    for (let i = 0; i < NAME_MAP.length; i++) {
+      if (out.includes(NAME_MAP[i][0])) {
+        out = out.split(NAME_MAP[i][0]).join(NAME_MAP[i][col]);
+      }
+    }
+    if (lang === 'en') {
+      out = out.replace(/（/g, ' (').replace(/）/g, ')');
+    }
+    return out;
+  }
+
+  NCG.translateLogText = function (rawText, langOverride = null) {
+    const l = langOverride || currentLang;
+    const clean = String(rawText || '')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+      .replace(/^\s+/, '')
+      .replace(/\s{2,}/g, ' ');
+    if (l === 'zh') return clean;
+
+    const rules = [
+      // Match start & setup
+      [/^對戰開始！【(.+?)】(.+?) 獲得先攻！$/, { ja: '対戦開始！【$1】$2 が先攻！', en: 'Match Start! [$1] $2 goes first!' }],
+      [/^雙方各抽取 (\d+) 張起始手牌，5 張查克拉正面就緒。$/, { ja: '両プレイヤーは初期手札 $1 枚を引き、チャクラ5枚を表向きで準備。', en: 'Both players draw $1 starting cards with 5 active CHAKRA.' }],
+      // Mulligan
+      [/^(.+?) 執行調度手牌（Mulligan）：將原本 5 張放回牌組最下方，重抽 5 張新牌後重新洗牌。$/, { ja: '$1 がマリガンを実行：5枚をデッキの下に戻し、5枚引き直してシャッフル。', en: '$1 mulliganed: placed 5 cards on bottom, drew 5 new cards, and shuffled.' }],
+      [/^(.+?) 保留起始手牌。$/, { ja: '$1 は初期手札をキープしました。', en: '$1 kept starting hand.' }],
+      // Turn & Draw & Hints
+      [/^(?:—|===) 第 (\d+) 回合：(.+?) (?:—|===)$/, { ja: '— $1 ターン目：$2 —', en: '— Turn $1: $2 —' }],
+      [/^規則提示：雙方第 1 回合無法宣告攻擊，可部署角色與蓋放支援卡！$/, { ja: 'ルール：1ターン目は攻撃不可。キャラ登場やサポートセットを行えます。', en: 'Rule: No attacks on Turn 1. Summon Characters or Set Supports.' }],
+      [/^(.+?) 抽了 (\d+) 張牌（手牌 (\d+) \/ 牌組 (\d+)）。$/, { ja: '$1 が $2 枚ドロー（手札 $3 ／ デッキ $4）。', en: '$1 drew $2 card(s) (Hand $3 / Deck $4).' }],
+      [/^回合結束：所有存活角色傷害回復，回合增益效果清除。$/, { ja: 'ターン終了：生存キャラのダメージを回復し、ターン効果を終了。', en: 'End of turn: surviving Characters heal damage and turn buffs expire.' }],
+      // Last Chance & Recovery
+      [/^進入【最終反擊窗口 \(Last Chance\)】：(.+?) 可發動【速攻 \(Quick\)】支援！$/, { ja: 'ラストチャンス：$1 は【クイック】サポートを発動可能。', en: 'Last Chance: $1 may activate a [Quick] Support.' }],
+      [/^(.+?) 橫置領袖《(.+?)》發動【查克拉恢復】：5 張查克拉全數翻回正面！$/, { ja: '$1 がリーダー《$2》をレストにしてチャクラ5枚すべてを回復！', en: '$1 rested Leader [$2] for Recovery: all 5 CHAKRA flipped face-up!' }],
+      // Deck / Hand ops
+      [/^(.+?) 將 1 張手牌放回牌組最上方。$/, { ja: '$1 は手札1枚をデッキの一番上に戻した。', en: '$1 placed 1 card from hand on top of deck.' }],
+      [/^(.+?) 捨棄了《(.+?)》。$/, { ja: '$1 は《$2》をトラッシュに置いた。', en: '$1 trashed [$2].' }],
+      [/^(.+?) 將《(.+?)》除外（Exile，共 (\d+) 張）。$/, { ja: '$1 は《$2》を除外した（除外計 $3 枚）。', en: '$1 exiled [$2] (Total exiled: $3).' }],
+      [/^(.+?) 將《(.+?)》放回牌組最下方。$/, { ja: '$1 は《$2》をデッキの下に置いた。', en: '$1 placed [$2] on bottom of deck.' }],
+      [/^(.+?) 將《(.+?)》保留於牌組最上方。$/, { ja: '$1 は《$2》をデッキの上に残した。', en: '$1 kept [$2] on top of deck.' }],
+      // Summon & Set
+      [/^(.+?) 橫置「登場卡」，召喚了《(.+?)》（DMG (\d+) \/ POW (\d+) \/ HP (\d+)）！$/, { ja: '$1 は登場カードをレストにし、《$2》（DMG $3 / POW $4 / HP $5）を登場！', en: '$1 rested Summon Card to summon [$2] (DMG $3 / POW $4 / HP $5).' }],
+      [/^(.+?) 獻祭 (.+?)，EX 召喚了《(.+?)》（DMG (\d+) \/ POW (\d+) \/ HP (\d+)）！$/, { ja: '$1 は $2 をコストに《$3》（DMG $4 / POW $5 / HP $6）をEX登場！', en: '$1 trashed $2 to EX Summon [$3] (DMG $4 / POW $5 / HP $6)!' }],
+      [/^(.+?) 在支援區蓋放了 1 張面朝下的支援卡（共 (\d+)\/5 格）。$/, { ja: '$1 はサポートエリアにカードを1枚セット（計 $2/5）。', en: '$1 set 1 Support card face-down ($2/5).' }],
+      // Support Chain
+      [/^【支援介入 Chain (\d+)】(.+?) (從手牌|翻開蓋牌)支付 (\d+) 查克拉發動《(.+?)》【(.+?)】！$/, { ja: '【チェーン$1】$2 がチャクラ$4を支払い《$5》【$6】を発動！', en: '[Chain $1] $2 paid $4 CHAKRA to activate [$5] ($6)!' }],
+      [/^雙方結束連鎖宣言，開始【後進先出 \(LIFO\)】逆向結算（共 (\d+) 環）！$/, { ja: 'チェーン解決開始（逆順・計 $1 個）！', en: 'Resolving chain backwards (LIFO, $1 link(s)).' }],
+      [/^【Chain (\d+)】《(.+?)》已被無效化，送至棄牌區！$/, { ja: '【チェーン$1】《$2》は無効化されトラッシュへ。', en: '[Chain $1] [$2] was negated and trashed.' }],
+      // Battle & Damage & KO & Victory
+      [/^(.+?) 的《(.+?)》向 對手領袖《(.+?)》 發動攻擊！$/, { ja: '$1 の《$2》が相手リーダー《$3》にアタック！', en: '$1\'s [$2] attacked Opponent Leader [$3]!' }],
+      [/^(.+?) 的《(.+?)》向 對手橫置角色《(.+?)》 發動攻擊！$/, { ja: '$1 の《$2》がレスト中の《$3》にアタック！', en: '$1\'s [$2] attacked rested [$3]!' }],
+      [/^進入【攻擊介入環節】：由 (.+?) 優先選擇是否介入支援或停止介入！$/, { ja: 'アタック介入確認：$1 から対応を選択します。', en: 'Attack Intervention: $1 has priority to respond or pass.' }],
+      [/^攻擊已被忍術中斷，未造成戰鬥傷害。$/, { ja: 'アタックは中止され、ダメージは発生しませんでした。', en: 'Attack was cancelled — no battle damage dealt.' }],
+      [/^攻擊者已離開戰場，攻擊落空！$/, { ja: '攻撃キャラが場を離れたためアタック終了。', en: 'Attacker left the field — attack fizzled.' }],
+      [/^攻擊目標已離開戰場，攻擊落空！$/, { ja: '攻撃対象が場を離れたためアタック終了。', en: 'Target left the field — attack fizzled.' }],
+      [/^《(.+?)》直接命中對手領袖，造成 (\d+) 點傷害！（(.+?) 剩餘 LIFE：(\d+)）$/, { ja: '《$1》がリーダーに $2 ダメージ！（$3 残りLIFE：$4）', en: '[$1] dealt $2 DMG to Leader! ($3 LIFE: $4)' }],
+      [/^《(.+?)》\(POW (\d+)\) 攻擊《(.+?)》，累積傷害 (\d+)\/(\d+)！$/, { ja: '《$1》(POW $2) が《$3》に攻撃、累計ダメージ $4/$5！', en: '[$1] (POW $2) hit [$3] — damage $4/$5!' }],
+      [/^(.+?) 的《(.+?)》被擊倒送至棄牌區（(.+?)）！$/, { ja: '$1 の《$2》がKOされトラッシュへ（$3）。', en: '$1\'s [$2] was K.O.\'d ($3).' }],
+      [/^勝負已分！(.+?) 獲得勝利！（(.+?)）$/, { ja: '決着！$1 の勝利！（$2）', en: 'Game Over! $1 wins! ($2)' }],
+      // Leader & Card Effects
+      [/^(.+?) 發動《漩渦鳴人》領袖技：消耗 1 查克拉，使「(.+?)」本回合 POW \+3（現為 (\d+)）！$/, { ja: '$1 のリーダー効果：チャクラ1消費で《$2》のPOW+3（現在 $3）！', en: '$1\'s Leader Skill: spent 1 CHAKRA, [$2] gets +3 POW (now $3)!' }],
+      [/^(.+?) 發動《宇智波佐助》領袖技：抽 1 張牌，需將 1 張手牌放回牌組頂！$/, { ja: '$1 のリーダー効果：1枚ドローし手札1枚をデッキトップへ。', en: '$1\'s Leader Skill: drew 1 card, place 1 from hand on top of deck.' }],
+      [/^(.+?) 發動《宇智波佐助【ST02】》領袖技：消耗 1 查克拉抽 1 張牌，需將 1 張手牌除外（Exile）！$/, { ja: '$1 のリーダー効果：チャクラ1消費で1枚引き、手札1枚を除外。', en: '$1\'s Leader Skill: spent 1 CHAKRA, drew 1, exile 1 card from hand.' }],
+      [/^(.+?) 發動《我愛羅【ST03】》領袖技：消耗 1 查克拉，場上角色 ≤ 1，重置「登場卡」為活躍狀態！$/, { ja: '$1 のリーダー効果：チャクラ1消費で登場カードをアクティブに！', en: '$1\'s Leader Skill: spent 1 CHAKRA to set Summon Card Active!' }],
+      [/^《(.+?)》支援【(.+?)】結算：(.+)$/, { ja: '《$1》【$2】解決：$3', en: '[$1] ($2) resolved: $3' }],
+      [/^《宇智波鼬》【登場時】公開牌組最上方：《(.+?)》（(.+?)）$/, { ja: '《うちはイタチ》登場時・デッキトップ公開：《$1》（$2）', en: '[Itachi] On Summon revealed top card: [$1] ($2)' }],
+      [/^《宇智波鼬》發動月讀！對手領袖《(.+?)》下回合無法攻擊！$/, { ja: '《うちはイタチ》月読！相手リーダー《$1》は次のターン攻撃不可！', en: '[Itachi] Tsukuyomi! Opponent Leader [$1] cannot attack next turn!' }],
+      [/^《宇智波鼬》發動月讀！對手《(.+?)》下回合無法攻擊！$/, { ja: '《うちはイタチ》月読！相手《$1》は次のターン攻撃不可！', en: '[Itachi] Tsukuyomi! Opponent [$1] cannot attack next turn!' }],
+      [/^《宇智波佐助【EX】》【登場時】封鎖對手領袖《(.+?)》，下回合無法攻擊！$/, { ja: '《うちはサスケ(EX)》登場時：相手リーダー《$1》は次のターン攻撃不可！', en: '[Sasuke EX] On Summon: Opponent Leader [$1] cannot attack next turn!' }],
+      [/^《宇智波佐助【EX】》【登場時】封鎖對手《(.+?)》，下回合無法攻擊！$/, { ja: '《うちはサスケ(EX)》登場時：相手《$1》は次のターン攻撃不可！', en: '[Sasuke EX] On Summon: Opponent [$1] cannot attack next turn!' }],
+      [/^《萬蛇【EX】》【登場時】公開牌頂：《(.+?)》—非 EX 角色，直接登場！$/, { ja: '《マンダ(EX)》登場時・トップ公開：《$1》—EX以外のキャラのため登場！', en: '[Manda EX] On Summon revealed [$1] — non-EX Character summoned!' }],
+      [/^《萬蛇【EX】》【登場時】公開牌頂：《(.+?)》—非一般角色卡，留於牌頂。$/, { ja: '《マンダ(EX)》登場時・トップ公開：《$1》—対象外のためデッキトップに残す。', en: '[Manda EX] On Summon revealed [$1] — not a non-EX Character, stays on top.' }],
+      [/^《漩渦鳴人【EX】》【登場時】從(廢棄區|牌組)登場同名卡《(.+?)》（效果無效化）！$/, { ja: '《うずまきナルト(EX)》登場時：同名カード《$2》を効果無効で登場！', en: '[Naruto EX] On Summon: summoned same-name [$2] (effects negated)!' }],
+      [/^《蛤蟆文太【EX】》【登場時】從(廢棄區|牌組)召喚了《(.+?)》！$/, { ja: '《ガマブン太(EX)》登場時：《$2》を登場させた！', en: '[Gamabunta EX] On Summon: summoned [$2]!' }],
+    ];
+
+    for (let i = 0; i < rules.length; i++) {
+      const [re, tpl] = rules[i];
+      if (re.test(clean)) {
+        const replaced = clean.replace(re, tpl[l] || tpl.en);
+        return mapEntities(replaced, l);
+      }
+    }
+    return mapEntities(clean, l);
+  };
 })(window);

@@ -15,6 +15,13 @@
   const cardName = (def) => (typeof NCG.getCardDisplayName === 'function' ? NCG.getCardDisplayName(def) : def ? def.nameZh : '');
   const deckName = (d) => (typeof NCG.getDeckDisplayName === 'function' ? NCG.getDeckDisplayName(d) : d ? d.name : '');
   const phaseText = (ph) => (typeof NCG.getPhaseLabel === 'function' ? NCG.getPhaseLabel(ph) : ph);
+  const playerLabel = (p) =>
+    typeof NCG.getPlayerDisplayName === 'function'
+      ? NCG.getPlayerDisplayName(p, engine && engine.state ? engine.state.mode : appState.mode)
+      : p
+      ? p.name
+      : '';
+  const logText = (raw) => (typeof NCG.translateLogText === 'function' ? NCG.translateLogText(raw) : raw);
 
   const STORAGE_DECKS_KEY = 'ncg_saved_decks_v1';
   const STORAGE_LANG_KEY = 'ncg_card_lang_v1';
@@ -1061,7 +1068,7 @@
     const el = document.getElementById('left-opp-hand');
     el.innerHTML = `
       <div class="left-section-head">
-        <strong>${t('handTitle', { name: oppPlayer.name })}</strong>
+        <strong>${t('handTitle', { name: playerLabel(oppPlayer) })}</strong>
         <span>${t('cardsCount', { n: oppPlayer.hand.length })}</span>
       </div>
       <div class="opp-hand-strip">
@@ -1085,9 +1092,9 @@
     const s = engine.state;
     if (!s) return;
 
-    const recentLogs = [...s.logs].slice(0, 18).reverse();
+    const recentLogs = [...s.logs].slice(0, 24).reverse();
     const combined = [
-      ...recentLogs.map((l) => ({ sender: `[T${l.turn}]`, text: l.text, isChat: false })),
+      ...recentLogs.map((l) => ({ sender: `[T${l.turn}]`, text: logText(l.text), isChat: false })),
       ...appState.chatMessages.slice(-20),
     ];
 
@@ -1120,7 +1127,7 @@
       const txt = inp ? inp.value.trim() : '';
       if (!txt) return;
       const localIdx = appState.mode === 'ONLINE_PVP' && net ? net.getLocalPlayerIdx() : s.activePlayer;
-      const sender = engine.pName(localIdx);
+      const sender = playerLabel(s.players[localIdx]);
       appState.chatMessages.push({ sender: `${sender}:`, text: txt, isChat: true });
       if (appState.mode === 'ONLINE_PVP' && net && net.connected) {
         net.sendChat(`${sender}:`, txt);
@@ -1200,7 +1207,7 @@
 
     tray.innerHTML = `
       <div class="left-section-head">
-        <strong>${t('handTitle', { name: p.name })}</strong>
+        <strong>${t('handTitle', { name: playerLabel(p) })}</strong>
         <span>${t('cardsCount', { n: p.hand.length })}</span>
       </div>
       <div class="hand-fan-row" id="hand-scroll-grid" style="--hand-gap:${overlapPx}px;">
@@ -1639,7 +1646,7 @@
       const supNm = NCG.getUiLang() === 'en' ? appState.pendingSupportTarget.def.support.name : appState.pendingSupportTarget.def.support.nameZh;
       hintText = t('hintSupportTarget', { name: supNm });
     } else if (s.pendingPrompt) hintText = s.pendingPrompt.title;
-    else if (s.chain) hintText = t('hintChainWait', { n: s.chain.links.length, name: engine.pName(s.chain.priorityPlayer) });
+    else if (s.chain) hintText = t('hintChainWait', { n: s.chain.links.length, name: playerLabel(s.players[s.chain.priorityPlayer]) });
     else if (s.players[s.activePlayer].turnsTaken === 1 && s.phase === NCG.PHASES.MAIN) {
       hintText = t('hintTurn1NoAtk');
     } else if (canPlayerControl(s.activePlayer)) {
@@ -1705,13 +1712,13 @@
       const stackSummary =
         s.chain.links.length > 0
           ? `<div class="dock-chain-list">${s.chain.links
-              .map((l) => `<div>C${l.linkNo} ${engine.pName(l.playerIdx)}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
+              .map((l) => `<div>C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
               .join('')}</div>`
           : '';
       dockSpecialHtml = `
         <div class="dock-confirm-box is-chain">
           <div class="dock-confirm-title">${triggerTitle}</div>
-          <div class="dock-confirm-sub">${t('chainResponder', { name: engine.pName(pi), c: engine.getActiveChakraCount(pi) })}${valid.length === 0 ? t('chainNoSupports') : ''}</div>
+          <div class="dock-confirm-sub">${t('chainResponder', { name: playerLabel(s.players[pi]), c: engine.getActiveChakraCount(pi) })}${valid.length === 0 ? t('chainNoSupports') : ''}</div>
           ${stackSummary}
           <div class="dock-confirm-btns">
             ${valid
@@ -2075,7 +2082,7 @@
       root.innerHTML = `
         <div class="modal-backdrop" id="trash-modal-backdrop">
           <div class="modal-box">
-            <h2>${t('trashModalTitle', { name: owner.name, n: trashCards.length })}</h2>
+            <h2>${t('trashModalTitle', { name: playerLabel(owner), n: trashCards.length })}</h2>
             <p class="modal-hint">${t('trashModalHint')}</p>
             ${
               trashCards.length > 0
@@ -2109,8 +2116,8 @@
       root.innerHTML = `
         <div class="modal-backdrop">
           <div class="modal-box" style="text-align:center;max-width:460px;">
-            <h2>${t('victoryTitle', { name: engine.pName(s.winner) })}</h2>
-            <p class="modal-hint">${s.winReason}</p>
+            <h2>${t('victoryTitle', { name: playerLabel(s.players[s.winner]) })}</h2>
+            <p class="modal-hint">${logText(s.winReason)}</p>
             <div class="modal-actions" style="justify-content:center;flex-wrap:wrap;">
               <button class="btn btn-primary" id="modal-rematch">${t('btnRematch')}</button>
               ${canAddOpp ? `<button class="btn btn-green" id="modal-add-opp">${t('btnAddOppFriend', { name: oppMeta.nickname || oppMeta.playerId })}</button>` : ''}
@@ -2149,7 +2156,7 @@
         root.innerHTML = `
           <div class="modal-backdrop">
             <div class="modal-box">
-              <h2>${t('mulliganTitle', { name: p.name })}</h2>
+              <h2>${t('mulliganTitle', { name: playerLabel(p) })}</h2>
               <p class="modal-hint">${t('mulliganHint')}</p>
               <div class="modal-cards-grid">
                 ${p.hand.map((c) => NCG.renderCardHtml(c.def, { compact: false, cardLang: lang, showCaption: true })).join('')}

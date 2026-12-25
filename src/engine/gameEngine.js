@@ -148,7 +148,7 @@
       if (!this.state) return;
       // Strip decorative emojis for clean, minimalist battle logs
       const cleanText = String(msg || '')
-        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+        .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
         .replace(/^\s+/, '')
         .replace(/\s{2,}/g, ' ');
       this.state.logs.unshift({
