@@ -869,12 +869,12 @@
                        </div>
                        <button class="btn btn-danger" id="btn-cancel-qm">${t('qmCancel')}</button>
                      </div>`
-                  : `<div class="play-option-row" style="background:linear-gradient(135deg,#fff7ed,#fdebd8);border-color:var(--border-strong);">
+                  : `<div class="play-option-row qm-hero-row">
                        <div>
                          <h4>${t('qmHeading')}</h4>
                          <p>${t('qmDesc', { deck: deckName(equipped) })}</p>
                        </div>
-                       <button class="btn btn-primary" id="btn-start-qm" style="padding:9px 16px;font-size:13px;">${t('qmStartBtn')}</button>
+                       <button class="btn btn-primary qm-cta-btn" id="btn-start-qm">${t('qmStartBtn')}</button>
                      </div>`
               }
 
@@ -2200,7 +2200,14 @@
         : null;
     const raw = appState.hoveredCard || scryCard || appState.pinnedCard;
     if (!raw) {
-      el.innerHTML = `<div class="hover-preview-empty">${t('previewEmpty')}</div>`;
+      el.innerHTML = `
+        <div class="hover-preview-empty">
+          <div class="hover-empty-frame">
+            <div class="hover-empty-seal">忍</div>
+            <div>${t('previewEmpty')}</div>
+          </div>
+        </div>
+      `;
       return;
     }
     const lang = appState.cardLang;
