@@ -198,9 +198,14 @@
         renderSocialToasts();
       },
       onStateSync: (remoteState) => {
+        appState.mode = 'ONLINE_PVP';
         engine.state = remoteState;
         clearInteractiveModes();
-        renderArena();
+        if (appState.activeTab !== 'arena') {
+          switchTab('arena');
+        } else {
+          renderArena();
+        }
         if (appState.activeTab === 'arena' && remoteState && Array.isArray(remoteState.lastVfxEvents) && typeof NCG.playBattleAnim === 'function') {
           const { topIdx, bottomIdx } = getPerspectivePlayers();
           remoteState.lastVfxEvents.forEach((ev) => {
@@ -523,6 +528,16 @@
   function executeActionOnEngine(action, args) {
     const pi = args.playerIdx !== undefined ? args.playerIdx : 0;
     switch (action) {
+      case 'REQUEST_STATE_SYNC':
+        if (appState.mode === 'ONLINE_PVP' && net && net.role === 'HOST' && engine.state) {
+          net.broadcastState(engine.state);
+        }
+        break;
+      case 'REQUEST_REMATCH':
+        if (appState.mode === 'ONLINE_PVP' && net && net.role === 'HOST') {
+          startOnlineHostMatch();
+        }
+        break;
       case 'MULLIGAN': engine.performMulligan(pi, args.redraw); break;
       case 'NORMAL_SUMMON': engine.normalSummon(pi, args.cardUid); break;
       case 'EX_SUMMON': engine.exSummon(pi, args.cardUid, args.sacrificeUids); break;
@@ -2427,8 +2442,12 @@
         </div>
       `;
       document.getElementById('modal-rematch').addEventListener('click', () => {
-        if (appState.mode === 'ONLINE_PVP' && net.role === 'HOST') startOnlineHostMatch();
-        else startLocalMatch(appState.mode, true);
+        if (appState.mode === 'ONLINE_PVP') {
+          if (net && net.role === 'HOST') startOnlineHostMatch();
+          else dispatchAction('REQUEST_REMATCH', {});
+        } else {
+          startLocalMatch(appState.mode, true);
+        }
       });
       const addOppBtn = document.getElementById('modal-add-opp');
       if (addOppBtn && oppMeta) {

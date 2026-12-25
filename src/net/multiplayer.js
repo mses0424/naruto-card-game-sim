@@ -68,6 +68,7 @@
       this.onDuelInvite = callbacks.onDuelInvite || (() => {});
 
       this.profile = loadOrCreateProfile();
+      this.tabId = `TAB_${randomCode(8)}`;
       this.friends = loadFriends();
 
       // Match connection state
@@ -76,6 +77,7 @@
       this.connected = false;
       this.transport = null; // 'WS' | 'PEERJS' | 'LOCAL'
       this.opponentMeta = null;
+      this.receivedInitialSync = false;
 
       // Lobby / Queue / Social state
       this.wsUrl = '';
@@ -83,6 +85,9 @@
       this.lobbyWsConnected = false;
       this.lobbyBc = null;
       this.socialPeer = null;
+      this._queueSeekTimer = null;
+      this._guestRetryTimer = null;
+      this._syncRetryTimer = null;
       this.queuePeer = null;
       this.publicSlotPeer = null;
       this.publicSlotIndex = null;
@@ -338,10 +343,14 @@
       this.lobbyBc = new BroadcastChannel('NCG_GLOBAL_LOBBY_V1');
       this.lobbyBc.onmessage = (ev) => {
         const msg = ev.data;
-        if (!msg || !msg.type || msg.senderId === this.profile.playerId) return;
+        if (!msg || !msg.type) return;
+        // Deduplicate by unique per-tab ID so 2 tabs in the same browser CAN match & play each other!
+        if (msg.tabId && msg.tabId === this.tabId) return;
+        if (!msg.tabId && msg.senderId === this.profile.playerId) return;
 
         if (msg.type === 'PRESENCE') {
-          this.localPeersMap[msg.playerId] = {
+          const peerKey = msg.tabId || msg.playerId;
+          this.localPeersMap[peerKey] = {
             online: true,
             playerId: msg.playerId,
             nickname: msg.nickname,
@@ -350,7 +359,7 @@
             roomCode: msg.roomCode,
             lastSeen: Date.now(),
           };
-          if (msg.publicRoom) {
+          if (msg.publicRoom && msg.publicRoom.roomCode !== this.roomCode) {
             this.localRoomsMap[msg.publicRoom.roomCode] = { ...msg.publicRoom, lastSeen: Date.now() };
           }
           this.emitLobbyUpdate();
@@ -358,21 +367,27 @@
           delete this.localRoomsMap[msg.roomCode];
           this.emitLobbyUpdate();
         } else if (msg.type === 'QUEUE_SEEK') {
-          // Local multi-tab instant Quick Match!
+          // Local multi-tab instant Quick Match (works even when both tabs share the same browser profile!)
           if (this.isQueuing && !this.connected && (msg.rulesetId === this.queueRuleset || msg.rulesetId === 'ANY' || this.queueRuleset === 'ANY')) {
-            // Tie-break deterministically so one becomes HOST and the other GUEST
-            if (this.profile.playerId < msg.playerId) {
+            const otherKey = msg.tabId || msg.playerId;
+            if (this.tabId < otherKey) {
               const code = randomCode(6);
               const chosenRuleset = this.queueRuleset !== 'ANY' ? this.queueRuleset : msg.rulesetId;
+              const hostDeck = this.queueDeck;
               this.isQueuing = false;
+              this._stopQueueTimers();
               this._cleanupQueuePeer();
               this.role = 'HOST';
               this.roomCode = code;
+              this.hostDeck = hostDeck;
+              this.rulesetId = chosenRuleset;
               this.opponentMeta = { playerId: msg.playerId, nickname: msg.nickname };
               this.setupBroadcastChannel(code);
               this.lobbyBc.postMessage({
                 type: 'QUEUE_MATCH_OFFER',
+                tabId: this.tabId,
                 senderId: this.profile.playerId,
+                targetTabId: msg.tabId,
                 targetId: msg.playerId,
                 roomCode: code,
                 rulesetId: chosenRuleset,
@@ -381,12 +396,18 @@
               this.onQueueUpdate({ searching: false, matched: true, roomCode: code, opponent: this.opponentMeta });
             }
           }
-        } else if (msg.type === 'QUEUE_MATCH_OFFER' && msg.targetId === this.profile.playerId && this.isQueuing) {
+        } else if (
+          msg.type === 'QUEUE_MATCH_OFFER' &&
+          this.isQueuing &&
+          (msg.targetTabId ? msg.targetTabId === this.tabId : msg.targetId === this.profile.playerId)
+        ) {
+          const guestDeck = this.queueDeck;
           this.isQueuing = false;
+          this._stopQueueTimers();
           this._cleanupQueuePeer();
           this.opponentMeta = { playerId: msg.senderId, nickname: msg.hostName };
           this.onQueueUpdate({ searching: false, matched: true, roomCode: msg.roomCode, opponent: this.opponentMeta });
-          this.joinRoom(msg.roomCode, { guestDeck: this.queueDeck, rulesetId: msg.rulesetId });
+          this.joinRoom(msg.roomCode, { guestDeck, rulesetId: msg.rulesetId });
         } else if (msg.type === 'FRIEND_REQUEST' && msg.targetId === this.profile.playerId) {
           this._recordFriendRequest(msg.fromId, msg.fromName);
         } else if (msg.type === 'FRIEND_ACCEPT' && msg.targetId === this.profile.playerId) {
@@ -495,6 +516,7 @@
       if (this.lobbyBc) {
         this.lobbyBc.postMessage({
           type: 'PRESENCE',
+          tabId: this.tabId,
           senderId: this.profile.playerId,
           playerId: this.profile.playerId,
           nickname: this.profile.nickname,
@@ -639,75 +661,163 @@
         return;
       }
 
-      // 2. Local Multi-Tab Queue Broadcast
-      if (this.lobbyBc) {
-        this.lobbyBc.postMessage({
-          type: 'QUEUE_SEEK',
-          senderId: this.profile.playerId,
-          playerId: this.profile.playerId,
-          nickname: this.profile.nickname,
-          rulesetId,
-        });
-      }
+      // 2. Local Multi-Tab Queue Broadcast (immediate + periodic 1s heartbeat so both tabs always pair!)
+      this._stopQueueTimers();
+      const sendSeek = () => {
+        if (!this.isQueuing || this.connected) return;
+        if (this.lobbyBc) {
+          this.lobbyBc.postMessage({
+            type: 'QUEUE_SEEK',
+            tabId: this.tabId,
+            senderId: this.profile.playerId,
+            playerId: this.profile.playerId,
+            nickname: this.profile.nickname,
+            rulesetId,
+          });
+        }
+      };
+      sendSeek();
+      this._queueSeekTimer = setInterval(sendSeek, 1000);
 
-      // 3. Zero-Backend Internet P2P Matchmaking Beacon via PeerJS!
+      // 3. Zero-Backend Internet P2P Matchmaking Beacon Pool via PeerJS (slots 1..3, waits for Host room ready BEFORE sending QM_ASSIGNED!)
       if (typeof global.Peer === 'function') {
-        const beaconId = `ncg-bandai-qm-${rulesetId}`;
-        this._cleanupQueuePeer();
-        try {
-          const qp = new global.Peer(beaconId);
-          this.queuePeer = qp;
-          qp.on('open', () => {
-            this.onQueueUpdate({
-              searching: true,
-              transport: 'PEERJS',
-              message: '已進入線上隨機配對佇列（等待另一位玩家按下隨機配對）...',
-            });
+        this._joinPeerMatchmakingSlot({ deck, rulesetId, slot: 1 });
+      }
+    }
+
+    _joinPeerMatchmakingSlot({ deck, rulesetId, slot = 1 } = {}) {
+      if (!this.isQueuing || typeof global.Peer !== 'function') return;
+      const maxSlots = 3;
+      const beaconId = slot === 1 ? `ncg-bandai-qm-${rulesetId}` : `ncg-bandai-qm-${rulesetId}-${slot}`;
+      this._cleanupQueuePeer();
+
+      try {
+        const qp = new global.Peer(beaconId);
+        this.queuePeer = qp;
+
+        qp.on('open', () => {
+          if (!this.isQueuing) {
+            this._cleanupQueuePeer();
+            return;
+          }
+          this.onQueueUpdate({
+            searching: true,
+            transport: 'PEERJS',
+            message: '已進入線上隨機配對佇列（等待另一位玩家按下隨機配對）...',
           });
-          qp.on('connection', (conn) => {
-            if (!this.isQueuing) return;
-            conn.on('data', (data) => {
-              if (data && data.type === 'QM_JOIN' && this.isQueuing) {
-                const code = randomCode(6);
-                this.isQueuing = false;
-                this.opponentMeta = { playerId: data.playerId, nickname: data.nickname };
-                this._cleanupQueuePeer();
-                this.createRoom({ isPublic: false, hostDeck: deck, rulesetId, fixedRoomCode: code });
-                conn.send({ type: 'QM_ASSIGNED', roomCode: code, rulesetId, hostName: this.profile.nickname });
-                this.onQueueUpdate({ searching: false, matched: true, roomCode: code, opponent: this.opponentMeta });
-              }
-            });
-          });
-          qp.on('error', (err) => {
-            if (err && err.type === 'unavailable-id' && this.isQueuing) {
-              // Another player is ALREADY waiting at the beacon! Connect to them as Guest!
-              this._cleanupQueuePeer();
-              const joiner = new global.Peer();
-              this.queuePeer = joiner;
-              joiner.on('open', () => {
-                const conn = joiner.connect(beaconId, { reliable: true });
-                conn.on('open', () => {
-                  conn.send({ type: 'QM_JOIN', playerId: this.profile.playerId, nickname: this.profile.nickname });
-                });
-                conn.on('data', (res) => {
-                  if (res && res.type === 'QM_ASSIGNED') {
-                    this.isQueuing = false;
-                    this.opponentMeta = { nickname: res.hostName };
-                    this._cleanupQueuePeer();
-                    this.onQueueUpdate({ searching: false, matched: true, roomCode: res.roomCode, opponent: this.opponentMeta });
-                    this.joinRoom(res.roomCode, { guestDeck: deck, rulesetId: res.rulesetId });
+        });
+
+        qp.on('connection', (conn) => {
+          conn.on('data', (data) => {
+            if (data && data.type === 'QM_JOIN' && this.isQueuing) {
+              const code = randomCode(6);
+              const activeQueuePeer = qp;
+              this.isQueuing = false;
+              this._stopQueueTimers();
+              this.opponentMeta = { playerId: data.playerId, nickname: data.nickname };
+              this.onQueueUpdate({ searching: false, matched: true, roomCode: code, opponent: this.opponentMeta });
+
+              // IMPORTANT: Keep `activeQueuePeer` & `conn` ALIVE until Host room Peer is 100% registered!
+              this.queuePeer = null;
+              let notifiedGuest = false;
+              const sendAssignAndReleaseBeacon = () => {
+                if (notifiedGuest) return;
+                notifiedGuest = true;
+                try {
+                  if (conn && conn.open) {
+                    conn.send({
+                      type: 'QM_ASSIGNED',
+                      roomCode: code,
+                      rulesetId,
+                      hostId: this.profile.playerId,
+                      hostName: this.profile.nickname,
+                    });
                   }
-                });
+                } catch {}
+                // Free the matchmaking beacon cleanly after Guest receives QM_ASSIGNED
+                setTimeout(() => {
+                  try { activeQueuePeer.destroy(); } catch {}
+                }, 2200);
+              };
+
+              this.createRoom({
+                isPublic: false,
+                hostDeck: deck,
+                rulesetId,
+                fixedRoomCode: code,
+                onHostPeerReady: sendAssignAndReleaseBeacon,
               });
+              // Safety fallback if PeerJS open callback is delayed
+              setTimeout(sendAssignAndReleaseBeacon, 2400);
             }
           });
-        } catch {}
+        });
+
+        qp.on('error', (err) => {
+          if (!this.isQueuing) return;
+          if (err && err.type === 'unavailable-id') {
+            // Another player is ALREADY waiting at this beacon — connect to them!
+            this._cleanupQueuePeer();
+            const joiner = new global.Peer();
+            this.queuePeer = joiner;
+            let assigned = false;
+            const ghostTimeout = setTimeout(() => {
+              if (!assigned && this.isQueuing) {
+                // Stale ghost beacon — move to next beacon slot!
+                const nextSlot = slot < maxSlots ? slot + 1 : 1;
+                this._joinPeerMatchmakingSlot({ deck, rulesetId, slot: nextSlot });
+              }
+            }, 3800);
+
+            joiner.on('open', () => {
+              if (!this.isQueuing) {
+                clearTimeout(ghostTimeout);
+                this._cleanupQueuePeer();
+                return;
+              }
+              const conn = joiner.connect(beaconId, { reliable: true });
+              conn.on('open', () => {
+                conn.send({
+                  type: 'QM_JOIN',
+                  playerId: this.profile.playerId,
+                  nickname: this.profile.nickname,
+                });
+              });
+              conn.on('data', (res) => {
+                if (res && res.type === 'QM_ASSIGNED' && !assigned) {
+                  assigned = true;
+                  clearTimeout(ghostTimeout);
+                  this.isQueuing = false;
+                  this._stopQueueTimers();
+                  this.opponentMeta = { playerId: res.hostId, nickname: res.hostName };
+                  this._cleanupQueuePeer();
+                  this.onQueueUpdate({ searching: false, matched: true, roomCode: res.roomCode, opponent: this.opponentMeta });
+                  this.joinRoom(res.roomCode, { guestDeck: deck, rulesetId: res.rulesetId });
+                }
+              });
+              conn.on('error', () => {
+                if (!assigned && this.isQueuing && slot < maxSlots) {
+                  clearTimeout(ghostTimeout);
+                  this._joinPeerMatchmakingSlot({ deck, rulesetId, slot: slot + 1 });
+                }
+              });
+            });
+          }
+        });
+      } catch {}
+    }
+
+    _stopQueueTimers() {
+      if (this._queueSeekTimer) {
+        clearInterval(this._queueSeekTimer);
+        this._queueSeekTimer = null;
       }
     }
 
     cancelQuickMatch() {
       if (!this.isQueuing) return;
       this.isQueuing = false;
+      this._stopQueueTimers();
       this._cleanupQueuePeer();
       if (this.lobbyWsConnected && this.lobbyWs && this.lobbyWs.readyState === 1) {
         this.lobbyWs.send(JSON.stringify({ type: 'LEAVE_QUEUE' }));
@@ -780,10 +890,19 @@
 
     disconnectMatch() {
       if (this._currentRoomMeta && this.lobbyBc) {
-        this.lobbyBc.postMessage({ type: 'ROOM_CLOSED', senderId: this.profile.playerId, roomCode: this._currentRoomMeta.roomCode });
+        this.lobbyBc.postMessage({ type: 'ROOM_CLOSED', tabId: this.tabId, senderId: this.profile.playerId, roomCode: this._currentRoomMeta.roomCode });
       }
       this._currentRoomMeta = null;
       this._cleanupPublicSlotPeer();
+      if (this._guestRetryTimer) {
+        clearTimeout(this._guestRetryTimer);
+        this._guestRetryTimer = null;
+      }
+      if (this._syncRetryTimer) {
+        clearInterval(this._syncRetryTimer);
+        this._syncRetryTimer = null;
+      }
+      this.receivedInitialSync = false;
 
       if (this.lobbyWsConnected && this.lobbyWs && this.roomCode) {
         try { this.lobbyWs.send(JSON.stringify({ type: 'LEAVE_ROOM' })); } catch {}
@@ -825,6 +944,7 @@
       leaderName = '漩渦鳴人',
       color = 'RED',
       fixedRoomCode = '',
+      onHostPeerReady = null,
     } = {}) {
       this.cancelQuickMatch();
       this.disconnectMatch();
@@ -876,10 +996,11 @@
           message: `${isPublic ? '公開' : '私人'}房間 ${this.roomCode} 已上架大廳，等待對手加入...`,
         });
       } else if (typeof global.Peer === 'function') {
-        this.setupPeerHost(this.roomCode);
+        this.setupPeerHost(this.roomCode, onHostPeerReady);
         if (meta.isPublic) this._advertisePeerPublicSlot(meta, 1);
       } else {
         this.transport = 'LOCAL';
+        if (typeof onHostPeerReady === 'function') onHostPeerReady();
         this.onStatus({
           status: 'WAITING',
           roomCode: this.roomCode,
@@ -965,7 +1086,7 @@
     }
 
     // ---- Transport 2: PeerJS WebRTC P2P ----
-    setupPeerHost(code) {
+    setupPeerHost(code, onHostPeerReady = null) {
       const peerId = `ncg-bandai-room-${code}`;
       this.onStatus({ status: 'WAITING', roomCode: code, transport: 'PEERJS', message: `正在建立跨網路 P2P 房間 ${code}...` });
       try {
@@ -978,6 +1099,7 @@
             transport: 'PEERJS',
             message: `線上房間 ${code} 已就緒！複製房號／連結給好友，或等待大廳玩家加入。`,
           });
+          if (typeof onHostPeerReady === 'function') onHostPeerReady();
         });
         this.peer.on('connection', (conn) => {
           this.conn = conn;
@@ -987,6 +1109,13 @@
           conn.on('data', (data) => {
             if (data && data.type === 'HELLO_GUEST') {
               this.opponentMeta = data.guestMeta || null;
+              try {
+                conn.send({
+                  type: 'HELLO_ACK',
+                  hostMeta: { playerId: this.profile.playerId, nickname: this.profile.nickname },
+                  rulesetId: this.rulesetId,
+                });
+              } catch {}
               this.onGuestDeck(data.deck);
               this.onPeerConnected({ role: 'HOST', roomCode: code, opponent: this.opponentMeta });
             } else {
@@ -1008,10 +1137,12 @@
               transport: 'LOCAL',
               message: `房間 ${code} 已建立（同瀏覽器分頁可直接在公開大廳點加入）。`,
             });
+            if (typeof onHostPeerReady === 'function') onHostPeerReady();
           }
         });
       } catch {
         this.transport = 'LOCAL';
+        if (typeof onHostPeerReady === 'function') onHostPeerReady();
       }
     }
 
@@ -1019,29 +1150,75 @@
       this.onStatus({ status: 'CONNECTING', roomCode: code, transport: 'PEERJS', message: `正在連線至線上房間 ${code}...` });
       try {
         this.peer = new global.Peer();
-        this.peer.on('open', () => {
+        let attempts = 0;
+        const maxAttempts = 6;
+
+        const tryConnect = () => {
+          if (this.connected || !this.peer || this.peer.destroyed || this.role !== 'GUEST' || this.roomCode !== code) return;
+          attempts += 1;
           const conn = this.peer.connect(`ncg-bandai-room-${code}`, { reliable: true });
           this.conn = conn;
+          let opened = false;
+
+          const retryWatch = setTimeout(() => {
+            if (!opened && !this.connected && attempts < maxAttempts) {
+              try { conn.close(); } catch {}
+              tryConnect();
+            }
+          }, 1600);
+
           conn.on('open', () => {
+            opened = true;
+            clearTimeout(retryWatch);
             this.connected = true;
             this.transport = 'PEERJS';
+            this.receivedInitialSync = false;
             conn.send({
               type: 'HELLO_GUEST',
               deck: guestDeck,
               guestMeta: { playerId: this.profile.playerId, nickname: this.profile.nickname },
             });
-            this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'PEERJS', message: `已成功加入房間 ${code}！` });
+            this.onStatus({ status: 'CONNECTED', roomCode: code, transport: 'PEERJS', message: `已成功加入房間 ${code}，正在同步開局...` });
             this.onPeerConnected({ role: 'GUEST', roomCode: code, rulesetId });
+
+            // Guarantee Guest receives initial STATE_SYNC even on high-latency links
+            if (this._syncRetryTimer) clearInterval(this._syncRetryTimer);
+            let syncPings = 0;
+            this._syncRetryTimer = setInterval(() => {
+              syncPings += 1;
+              if (this.receivedInitialSync || !this.connected || syncPings > 5) {
+                clearInterval(this._syncRetryTimer);
+                this._syncRetryTimer = null;
+                return;
+              }
+              try { conn.send({ type: 'ACTION', action: 'REQUEST_STATE_SYNC', args: {} }); } catch {}
+            }, 900);
           });
-          conn.on('data', (data) => this.handleIncomingMessage(data));
+
+          conn.on('data', (data) => {
+            if (data && data.type === 'HELLO_ACK') {
+              this.opponentMeta = data.hostMeta || this.opponentMeta;
+              return;
+            }
+            this.handleIncomingMessage(data);
+          });
+
           conn.on('close', () => {
-            this.connected = false;
-            this.onDisconnected('房主已關閉房間');
+            clearTimeout(retryWatch);
+            if (opened) {
+              this.connected = false;
+              this.onDisconnected('房主已關閉房間');
+            }
           });
-        });
-        this.peer.on('error', () => {
-          if (!this.connected) {
-            this.onStatus({ status: 'WAITING', roomCode: code, transport: 'LOCAL', message: `正在嘗試本機頻道連線至 ${code}...` });
+        };
+
+        this.peer.on('open', () => tryConnect());
+        this.peer.on('error', (err) => {
+          if (!this.connected && err && err.type === 'peer-unavailable' && attempts < maxAttempts) {
+            if (this._guestRetryTimer) clearTimeout(this._guestRetryTimer);
+            this._guestRetryTimer = setTimeout(tryConnect, 750);
+          } else if (!this.connected) {
+            this.onStatus({ status: 'WAITING', roomCode: code, transport: 'LOCAL', message: `正在嘗試連線至 ${code}...` });
           }
         });
       } catch {}
@@ -1102,6 +1279,11 @@
     handleIncomingMessage(msg) {
       if (!msg || !msg.type) return;
       if (msg.type === 'STATE_SYNC' && this.role === 'GUEST') {
+        this.receivedInitialSync = true;
+        if (this._syncRetryTimer) {
+          clearInterval(this._syncRetryTimer);
+          this._syncRetryTimer = null;
+        }
         this.onStateSync(msg.state);
       } else if (msg.type === 'ACTION' && this.role === 'HOST') {
         this.onRemoteAction(msg.action, msg.args || {});
