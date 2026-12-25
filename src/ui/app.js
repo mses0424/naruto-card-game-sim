@@ -1250,37 +1250,19 @@
 
     tray.querySelectorAll('[data-norm-summon]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const card = p.hand.find((c) => c.uid === btn.dataset.normSummon);
-        if (!card) return;
+        const cardUid = btn.dataset.normSummon;
         clearInteractiveModes();
-        appState.pinnedCard = card.def;
-        appState.pendingConfirm = {
-          type: 'NORMAL_SUMMON',
-          playerIdx,
-          title: t('confirmSummonTitle', { name: cardName(card.def) }),
-          confirmLabel: t('confirmSummonBtn'),
-          payload: { cardUid: card.uid },
-        };
-        renderCenterStrip();
-        renderRightPreview();
+        appState.selectedHandUid = null;
+        dispatchAction('NORMAL_SUMMON', { playerIdx, cardUid });
       });
     });
 
     tray.querySelectorAll('[data-set-support]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const card = p.hand.find((c) => c.uid === btn.dataset.setSupport);
-        if (!card) return;
+        const cardUid = btn.dataset.setSupport;
         clearInteractiveModes();
-        appState.pinnedCard = card.def;
-        appState.pendingConfirm = {
-          type: 'SET_SUPPORT',
-          playerIdx,
-          title: t('confirmSetTitle', { name: cardName(card.def) }),
-          confirmLabel: t('confirmSetBtn'),
-          payload: { cardUid: card.uid },
-        };
-        renderCenterStrip();
-        renderRightPreview();
+        appState.selectedHandUid = null;
+        dispatchAction('SET_SUPPORT', { playerIdx, cardUid });
       });
     });
 
@@ -1289,17 +1271,8 @@
         const card = p.hand.find((c) => c.uid === btn.dataset.handSupport);
         if (!card) return;
         clearInteractiveModes();
-        appState.pinnedCard = card.def;
-        const supName = NCG.getUiLang() === 'en' ? card.def.support.name : card.def.support.nameZh;
-        appState.pendingConfirm = {
-          type: 'HAND_SUPPORT',
-          playerIdx,
-          title: t('confirmHandSupTitle', { name: supName, cost: card.def.support.cost }),
-          confirmLabel: t('confirmActivateBtn'),
-          payload: { card },
-        };
-        renderCenterStrip();
-        renderRightPreview();
+        appState.selectedHandUid = null;
+        triggerSupportActivationFlow(playerIdx, card);
       });
     });
 
@@ -1475,6 +1448,9 @@
     const canLeaderSkill = canControl && engine.canActivateLeaderAbility(player.idx);
     const canRecover = canControl && engine.canLeaderRecover(player.idx);
 
+    const isSkillConfirm = Boolean(appState.pendingConfirm && appState.pendingConfirm.type === 'LEADER_SKILL' && appState.pendingConfirm.playerIdx === player.idx);
+    const isRecConfirm = Boolean(appState.pendingConfirm && appState.pendingConfirm.type === 'LEADER_RECOVER' && appState.pendingConfirm.playerIdx === player.idx);
+
     const leaderCellHtml = `
       <div class="slot-cell filled-slot leader-slot">
         <div class="slot-card-frame" data-leader-owner="${player.idx}">
@@ -1491,8 +1467,8 @@
         ${
           canControl
             ? `<div class="leader-inline-btns">
-                 <button class="btn btn-primary" data-leader-skill="${player.idx}" ${canLeaderSkill ? '' : 'disabled'}>${t('leaderSkillBtn')}</button>
-                 <button class="btn" data-leader-recover="${player.idx}" ${canRecover ? '' : 'disabled'}>${t('leaderRecoverBtn')}</button>
+                 <button class="btn ${isSkillConfirm ? 'btn-green' : 'btn-primary'}" data-leader-skill="${player.idx}" ${canLeaderSkill ? '' : 'disabled'}>${isSkillConfirm ? t('btnInlineConfirm') : t('leaderSkillBtn')}</button>
+                 <button class="btn ${isRecConfirm ? 'btn-primary' : ''}" data-leader-recover="${player.idx}" ${canRecover ? '' : 'disabled'}>${isRecConfirm ? t('btnInlineConfirm') : t('leaderRecoverBtn')}</button>
                </div>`
             : ''
         }
@@ -1576,15 +1552,14 @@
     const recBtn = el.querySelector(`[data-leader-recover="${player.idx}"]`);
     if (recBtn) {
       recBtn.addEventListener('click', () => {
-        clearInteractiveModes();
-        appState.pendingConfirm = {
-          type: 'LEADER_RECOVER',
-          playerIdx: player.idx,
-          title: t('confirmRecoverTitle'),
-          confirmLabel: t('confirmRecoverBtn'),
-          payload: {},
-        };
-        renderCenterStrip();
+        if (appState.pendingConfirm && appState.pendingConfirm.type === 'LEADER_RECOVER' && appState.pendingConfirm.playerIdx === player.idx) {
+          clearInteractiveModes();
+          dispatchAction('LEADER_RECOVER', { playerIdx: player.idx });
+        } else {
+          clearInteractiveModes();
+          appState.pendingConfirm = { type: 'LEADER_RECOVER', playerIdx: player.idx };
+          renderArena();
+        }
       });
     }
 
@@ -1734,18 +1709,9 @@
           </div>
         </div>
       `;
-    } else if (appState.pendingConfirm) {
-      const pc = appState.pendingConfirm;
-      dockSpecialHtml = `
-        <div class="dock-confirm-box">
-          <div class="dock-confirm-title">${pc.title}</div>
-          <div class="dock-confirm-btns">
-            <button class="btn btn-primary" id="dock-confirm-yes">${pc.confirmLabel || 'OK'}</button>
-            <button class="btn" id="dock-confirm-no">${t('btnCancel')}</button>
-          </div>
-        </div>
-      `;
     }
+
+    const isEndConfirm = Boolean(appState.pendingConfirm && appState.pendingConfirm.type === 'END_TURN');
 
     strip.innerHTML = `
       <div class="turn-badge">
@@ -1759,7 +1725,7 @@
       </div>
       ${dockSpecialHtml || `<div class="action-hint">${hintText}</div>`}
       <div class="center-actions">
-        ${hasCancelMode ? `<button class="btn btn-danger" id="btn-cancel-mode">${t('btnCancel')}</button>` : ''}
+        ${hasCancelMode || appState.pendingConfirm ? `<button class="btn btn-danger" id="btn-cancel-mode">${t('btnCancel')}</button>` : ''}
         ${
           appState.pendingSupportTarget && appState.pendingSupportTarget.mode === 'TWO_RESTED' && appState.pendingSupportTarget.selectedUids.length > 0
             ? `<button class="btn btn-green" id="btn-confirm-sup-targets">${t('btnConfirmCount', { n: appState.pendingSupportTarget.selectedUids.length })}</button>`
@@ -1767,7 +1733,7 @@
         }
         <button class="btn" id="btn-back-hub">${t('btnLobby')}</button>
         ${appState.mode !== 'ONLINE_PVP' ? `<button class="btn" id="btn-arena-restart">${t('btnRestart')}</button>` : `<button class="btn btn-danger" id="btn-concede">${t('btnConcede')}</button>`}
-        <button class="btn btn-dark" id="btn-end-turn" ${canEndTurn ? '' : 'disabled'}>${t('btnEndTurn')}</button>
+        <button class="btn ${isEndConfirm ? 'btn-primary' : 'btn-dark'}" id="btn-end-turn" ${canEndTurn ? '' : 'disabled'}>${isEndConfirm ? t('btnConfirmEndShort') : t('btnEndTurn')}</button>
       </div>
     `;
 
@@ -1791,35 +1757,6 @@
       dockPassBtn.addEventListener('click', () => dispatchAction('PASS_CHAIN', { playerIdx: s.chain.priorityPlayer }));
     }
 
-    const confirmYesBtn = document.getElementById('dock-confirm-yes');
-    if (confirmYesBtn && appState.pendingConfirm) {
-      confirmYesBtn.addEventListener('click', () => {
-        const pc = appState.pendingConfirm;
-        clearInteractiveModes();
-        appState.selectedHandUid = null;
-        if (pc.type === 'NORMAL_SUMMON') {
-          dispatchAction('NORMAL_SUMMON', { playerIdx: pc.playerIdx, cardUid: pc.payload.cardUid });
-        } else if (pc.type === 'SET_SUPPORT') {
-          dispatchAction('SET_SUPPORT', { playerIdx: pc.playerIdx, cardUid: pc.payload.cardUid });
-        } else if (pc.type === 'HAND_SUPPORT') {
-          triggerSupportActivationFlow(pc.playerIdx, pc.payload.card);
-        } else if (pc.type === 'LEADER_SKILL') {
-          dispatchAction('LEADER_SKILL', { playerIdx: pc.playerIdx });
-        } else if (pc.type === 'LEADER_RECOVER') {
-          dispatchAction('LEADER_RECOVER', { playerIdx: pc.playerIdx });
-        } else if (pc.type === 'END_TURN') {
-          dispatchAction('END_TURN', { playerIdx: pc.playerIdx });
-        }
-      });
-    }
-    const confirmNoBtn = document.getElementById('dock-confirm-no');
-    if (confirmNoBtn) {
-      confirmNoBtn.addEventListener('click', () => {
-        appState.pendingConfirm = null;
-        renderCenterStrip();
-      });
-    }
-
     const cancelBtn = document.getElementById('btn-cancel-mode');
     if (cancelBtn) cancelBtn.addEventListener('click', () => { clearInteractiveModes(); renderArena(); });
 
@@ -1839,15 +1776,14 @@
     if (concedeBtn) concedeBtn.addEventListener('click', () => dispatchAction('CONCEDE', { playerIdx: net.getLocalPlayerIdx() }));
 
     document.getElementById('btn-end-turn').addEventListener('click', () => {
-      clearInteractiveModes();
-      appState.pendingConfirm = {
-        type: 'END_TURN',
-        playerIdx: s.activePlayer,
-        title: t('confirmEndTurnTitle'),
-        confirmLabel: t('confirmEndTurnBtn'),
-        payload: {},
-      };
-      renderCenterStrip();
+      if (appState.pendingConfirm && appState.pendingConfirm.type === 'END_TURN') {
+        clearInteractiveModes();
+        dispatchAction('END_TURN', { playerIdx: s.activePlayer });
+      } else {
+        clearInteractiveModes();
+        appState.pendingConfirm = { type: 'END_TURN', playerIdx: s.activePlayer };
+        renderCenterStrip();
+      }
     });
   }
 
@@ -1891,23 +1827,20 @@
   // ARENA CLICK HANDLERS
   // =========================================================
   function handleLeaderSkillClick(playerIdx) {
-    clearInteractiveModes();
     const lDef = engine.state.players[playerIdx].leader.def;
     const lid = lDef.effectId;
     appState.pinnedCard = lDef;
     if (lid === 'LEADER_NARUTO_BUFF' || lid === 'LEADER_NARUTO_STARTER') {
+      clearInteractiveModes();
       appState.pendingLeaderTarget = { playerIdx };
       renderArena();
+    } else if (appState.pendingConfirm && appState.pendingConfirm.type === 'LEADER_SKILL' && appState.pendingConfirm.playerIdx === playerIdx) {
+      clearInteractiveModes();
+      dispatchAction('LEADER_SKILL', { playerIdx });
     } else {
-      appState.pendingConfirm = {
-        type: 'LEADER_SKILL',
-        playerIdx,
-        title: t('confirmLeaderSkillTitle', { name: cardName(lDef) }),
-        confirmLabel: t('confirmActivateBtn'),
-        payload: {},
-      };
-      renderCenterStrip();
-      renderRightPreview();
+      clearInteractiveModes();
+      appState.pendingConfirm = { type: 'LEADER_SKILL', playerIdx };
+      renderArena();
     }
   }
 
