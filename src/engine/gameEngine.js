@@ -24,6 +24,7 @@
     constructor(options = {}) {
       this.onStateChange = options.onStateChange || (() => {});
       this.onVfx = options.onVfx || (() => {});
+      this.stepByStepChain = Boolean(options.stepByStepChain);
       this.state = null;
     }
 
@@ -298,7 +299,7 @@
      * Active player declares intent to end turn -> enters LAST_CHANCE window if opponent can respond, else END.
      */
     requestEndTurn() {
-      if (this.state.phase !== NCG.PHASES.MAIN || this.state.chain || this.state.battle || this.state.pendingPrompt) {
+      if (this.state.phase !== NCG.PHASES.MAIN || this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) {
         return false;
       }
       const oppIdx = 1 - this.state.activePlayer;
@@ -379,7 +380,7 @@
 
     canLeaderRecover(playerIdx) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       if (p.turnsTaken < 2) return false;
       if (p.leader.rested) return false;
@@ -471,7 +472,7 @@
 
     canUnitAttack(playerIdx, unit) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       if (p.turnsTaken === 1) return false; // Turn 1 no attack rule
       if (unit.rested || unit.cannotAttackThisTurn) return false;
@@ -481,7 +482,7 @@
 
     canLeaderAttack(playerIdx) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       if (p.turnsTaken === 1) return false;
       return !p.leader.rested && !p.leader.cannotAttackThisTurn;
@@ -504,7 +505,7 @@
     // =========================================================
     canNormalSummon(playerIdx, cardUid) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       if (p.summonCardRested) return false;
       if (p.characters.length >= NCG.LIMITS.MAX_CHARACTER_SLOTS) return false;
@@ -528,7 +529,7 @@
 
     canExSummon(playerIdx, cardUid) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       const card = p.hand.find((c) => c.uid === cardUid);
       if (!card || card.def.type !== NCG.CARD_TYPES.EX_CHARACTER) return false;
@@ -605,7 +606,7 @@
 
     canSetSupport(playerIdx, cardUid) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const p = this.state.players[playerIdx];
       if (p.supports.length >= NCG.LIMITS.MAX_SUPPORT_SLOTS) return false;
       const card = p.hand.find((c) => c.uid === cardUid);
@@ -634,7 +635,7 @@
     // =========================================================
     canActivateLeaderAbility(playerIdx) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const leaderDef = this.state.players[playerIdx].leader.def;
       const handler = NCG.CARD_EFFECTS[leaderDef.effectId];
       return Boolean(handler && handler.canActivate(this, playerIdx));
@@ -656,7 +657,7 @@
 
     canActivateCharacterAbility(playerIdx, unitUid) {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== playerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       const unit = this.state.players[playerIdx].characters.find((u) => u.uid === unitUid);
       if (!unit) return false;
       const handler = NCG.CARD_EFFECTS[unit.def.effectId];
@@ -682,11 +683,30 @@
      * - On OPPONENT'S TURN (`activePlayer !== playerIdx`): you can ONLY activate Supports already set face-down in your Support Zone!
      */
     getActivatableSupports(playerIdx, context) {
+      if (this.state.pendingPrompt || this.state.pendingChainResume) return [];
       const p = this.state.players[playerIdx];
       const activeChakra = this.getActiveChakraCount(playerIdx);
       const chain = this.state.chain;
-      const hasPriorLink = chain && chain.links.length > 0;
+      const hasPriorLink = Boolean(chain && chain.links.length > 0);
+      const lastLink = hasPriorLink ? chain.links[chain.links.length - 1] : null;
       const isOwnTurn = this.state.activePlayer === playerIdx;
+
+      // Strict Timing Gate (Official Guide 06 & 07):
+      // - When a Chain / Intervention window is active: ONLY `chain.priorityPlayer` may respond.
+      // - When NO Chain is active:
+      //   * In MAIN phase: ONLY the active player (`isOwnTurn`) may open a Support! Opponent CANNOT open supports randomly during your Main Phase!
+      //   * In LAST_CHANCE check: ONLY the non-active player (`!isOwnTurn`) may open Quick set supports.
+      if (chain) {
+        if (chain.priorityPlayer !== playerIdx) return [];
+      } else {
+        if (context === 'MAIN') {
+          if (!isOwnTurn || this.state.phase !== NCG.PHASES.MAIN || this.state.battle) return [];
+        } else if (context === 'LAST_CHANCE') {
+          if (isOwnTurn) return [];
+        } else {
+          return [];
+        }
+      }
 
       const candidates = [
         ...p.supports.map((c) => ({ ...c, sourceZone: 'supports' })),
@@ -715,19 +735,20 @@
         }
 
         if (sup.timing === NCG.SUPPORT_TIMINGS.SUPPORT_ACTIVATED) {
-          // Can only chain in response to another Support card on the chain
-          return Boolean(hasPriorLink);
+          // Can only chain in response to an opponent's Support card on the chain
+          return Boolean(lastLink && lastLink.playerIdx !== playerIdx);
         }
         if (sup.timing === NCG.SUPPORT_TIMINGS.QUICK) {
-          return true; // Quick works in Main, Attack, Chain, Last Chance
+          // Quick works on your own Main Phase, during an Attack/Chain intervention, or Last Chance
+          return true;
         }
         if (sup.timing === NCG.SUPPORT_TIMINGS.MAIN) {
-          return context === 'MAIN' && isOwnTurn && (!chain || chain.links.length === 0);
+          return context === 'MAIN' && isOwnTurn && !chain && !this.state.battle;
         }
         if (sup.timing === NCG.SUPPORT_TIMINGS.OPPONENT_ATTACK) {
           return (
             context === 'ATTACK' &&
-            this.state.battle &&
+            Boolean(this.state.battle) &&
             this.state.battle.defenderPlayer === playerIdx
           );
         }
@@ -857,8 +878,9 @@
 
     /**
      * Resolve Chain backwards (LIFO — Last In, First Out)!
-     * Pauses cleanly if a link opens a pendingPrompt (e.g. Suigetsu Scry),
-     * and resumes via continueChainResolution() once the prompt is answered.
+     * - When `stepByStepChain` is enabled (interactive UI), resolves ONE link per `resolveNextChainLink()` call
+     *   so players clearly see each intervention effect resolve one by one (Official Guide 06).
+     * - Always pauses cleanly if a link opens a pendingPrompt (e.g. Suigetsu Scry).
      */
     resolveChain() {
       const chain = this.state.chain;
@@ -867,40 +889,108 @@
       const links = [...chain.links];
       this.state.chain = null;
 
-      if (links.length > 0) {
-        this.log(`⛓️ 雙方結束連鎖宣言，開始【後進先出 (LIFO)】逆向結算（共 ${links.length} 環）！`);
+      if (links.length === 0) {
+        this._finishPostChainPhase(trigger);
+        this.notify();
+        return;
       }
+
+      this.log(`雙方結束連鎖宣言，開始後進先出 (LIFO) 逐一倒序結算（共 ${links.length} 環）！`);
       this.state.pendingChainResume = { trigger, links, nextIndex: links.length - 1 };
-      this.continueChainResolution();
+
+      if (!this.stepByStepChain) {
+        this.continueChainResolution();
+      }
       this.notify();
+    }
+
+    /**
+     * Step exactly ONE link of the LIFO chain (for interactive step-by-step UI).
+     */
+    resolveNextChainLink() {
+      if (this.state.pendingPrompt) return false;
+      const resume = this.state.pendingChainResume;
+      if (!resume) return false;
+
+      if (this.state.winner !== null) {
+        this.state.pendingChainResume = null;
+        this.notify();
+        return false;
+      }
+
+      if (resume.nextIndex >= 0) {
+        this._resolveSingleChainIndex(resume);
+        if (this.state.pendingPrompt) {
+          this.notify();
+          return true;
+        }
+      }
+
+      // If all links have been resolved, finish battle damage / end phase immediately
+      if (resume.nextIndex < 0 && this.state.pendingChainResume) {
+        const trigger = resume.trigger;
+        this.state.pendingChainResume = null;
+        if (!this.checkWinCondition()) {
+          this._finishPostChainPhase(trigger);
+        }
+      }
+
+      this.notify();
+      return true;
+    }
+
+    _resolveSingleChainIndex(resume) {
+      const i = resume.nextIndex;
+      resume.nextIndex -= 1;
+      const link = resume.links[i];
+      link.resolved = true;
+
+      if (link.negated) {
+        this.state.players[link.playerIdx].trash.push(link.cardInst);
+        this.log(`【Chain ${link.linkNo}】《${link.cardInst.def.support.nameZh}》已被無效化，送至棄牌區！`);
+        return;
+      }
+      const handler = NCG.CARD_EFFECTS[link.cardInst.def.effectId];
+      let res = { keptOnField: false };
+      if (handler && typeof handler.resolve === 'function') {
+        res = handler.resolve(this, link, resume.links, i) || { keptOnField: false };
+      }
+      if (!res.keptOnField) {
+        this.state.players[link.playerIdx].trash.push(link.cardInst);
+      }
+    }
+
+    _finishPostChainPhase(trigger) {
+      if (trigger === 'ATTACK' && this.state.battle) {
+        this.resolveBattleDamage();
+      } else if (trigger === 'LAST_CHANCE') {
+        this.finishEndPhase();
+      }
     }
 
     continueChainResolution() {
       const resume = this.state.pendingChainResume;
       if (!resume) return;
 
+      if (this.stepByStepChain) {
+        // In step-by-step mode, after answering a prompt (e.g. Suigetsu Scry),
+        // only finish automatically if NO more links remain; otherwise wait for user to step the next link!
+        if (resume.nextIndex < 0) {
+          const trigger = resume.trigger;
+          this.state.pendingChainResume = null;
+          if (!this.checkWinCondition()) {
+            this._finishPostChainPhase(trigger);
+          }
+        }
+        return;
+      }
+
       while (resume.nextIndex >= 0) {
         if (this.state.winner !== null) {
           this.state.pendingChainResume = null;
           return;
         }
-        const i = resume.nextIndex;
-        resume.nextIndex -= 1;
-        const link = resume.links[i];
-
-        if (link.negated) {
-          this.state.players[link.playerIdx].trash.push(link.cardInst);
-          this.log(`🚫 【Chain ${link.linkNo}】《${link.cardInst.def.support.nameZh}》已被無效化，送至棄牌區！`);
-          continue;
-        }
-        const handler = NCG.CARD_EFFECTS[link.cardInst.def.effectId];
-        let res = { keptOnField: false };
-        if (handler && typeof handler.resolve === 'function') {
-          res = handler.resolve(this, link, resume.links, i) || { keptOnField: false };
-        }
-        if (!res.keptOnField) {
-          this.state.players[link.playerIdx].trash.push(link.cardInst);
-        }
+        this._resolveSingleChainIndex(resume);
 
         // If the resolving link opened an interactive prompt (e.g. Suigetsu Scry), pause until answered
         if (this.state.pendingPrompt) {
@@ -915,12 +1005,7 @@
         return;
       }
 
-      // Resume post-chain phase
-      if (trigger === 'ATTACK' && this.state.battle) {
-        this.resolveBattleDamage();
-      } else if (trigger === 'LAST_CHANCE') {
-        this.finishEndPhase();
-      }
+      this._finishPostChainPhase(trigger);
     }
 
     // =========================================================
@@ -932,7 +1017,7 @@
       const opp = this.state.players[oppIdx];
 
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.activePlayer !== attackerPlayerIdx) return false;
-      if (this.state.chain || this.state.battle || this.state.pendingPrompt) return false;
+      if (this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) return false;
       if (p.turnsTaken === 1) return false;
 
       let attackerObj = null;

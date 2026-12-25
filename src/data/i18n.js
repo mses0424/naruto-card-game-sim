@@ -185,6 +185,7 @@
       hintExSac: 'EX 登場獻祭：{hint}（還需選 {rem} 張）',
       hintSupportTarget: '請選擇支援忍術【{name}】的目標角色',
       hintChainWait: '支援介入連鎖中（{n} 環）— 等待 {name} 回應',
+      hintChainResolving: '支援介入倒序結算中（後進先出）',
       hintTurn1NoAtk: '第 1 回合無法攻擊：請從左側手牌登場角色或覆蓋支援，完成後點擊「結束回合」',
       hintMainDefault: '滑鼠移到任何牌可在右側看全圖；點左側手牌操作，點綠框角色宣告攻擊',
       hintWaitOpp: '等待對手行動中...',
@@ -202,16 +203,23 @@
       confirmEndTurnTitle: '確認結束本回合並輪到對手？',
       confirmEndTurnBtn: '確認結束回合',
 
-      chainAtkDefTitle: '🛡️ 攻擊介入環節（防守方）',
-      chainAtkOffTitle: '⚔️ 攻擊介入環節（攻擊方）',
-      chainLastChanceTitle: '⏳ 最終反擊窗口（Last Chance）',
-      chainGenericTitle: '⛓️ 支援連鎖：是否追加介入？',
+      chainAtkDefTitle: '攻擊介入環節（防守方）',
+      chainAtkOffTitle: '攻擊介入環節（攻擊方）',
+      chainLastChanceTitle: '最終反擊窗口（Last Chance）',
+      chainGenericTitle: '支援介入（連鎖回應）',
       chainResponder: '回應方：{name}（可用查克拉 {c}）',
-      chainNoSupports: ' · 目前無可發動支援',
+      chainNoSupports: ' · 目前無可介入之支援卡',
+      chainInterveneGuide: '請直接點選黃色閃爍的手牌或覆蓋區卡片發動，或按下方不介入。',
       chainActivateBtn: '介入：{name} ({c}查)',
       chainPassNext: '不介入（換對方確認）',
-      chainPassResolve: '停止介入 / 結算傷害',
-      chainPassChain: '停止介入 / 結算連鎖',
+      chainPassResolve: '停止介入 / 開始結算',
+      chainPassChain: '不介入 / 開始結算',
+      chainResolveTitle: '倒序結算中（最後發動先結算）',
+      chainResolveSub: '即將處理：Chain {n}《{card}》【{jutsu}】',
+      chainResolveStepBtn: '處理此效果（Chain {n}）',
+      chainTagNext: '下一步',
+      chainTagDone: '已結算',
+      chainTagNegated: '已無效',
 
       scrySub: '右側預覽為牌組頂的《{name}》，請決定放置位置：',
       scryTopBtn: '放回牌組最上方',
@@ -451,6 +459,7 @@
       hintExSac: 'EX登場条件：{hint}（あと {rem} 枚選択）',
       hintSupportTarget: 'サポート【{name}】の対象キャラを選択してください',
       hintChainWait: 'サポートチェーン中（{n}）— {name} の対応待ち',
+      hintChainResolving: 'サポートチェーンを逆順（後入れ先出し）で解決中',
       hintTurn1NoAtk: '1ターン目は攻撃不可：手札からキャラ登場やサポートセットを行い、ターン終了を押してください',
       hintMainDefault: 'カードにカーソルを合わせると右側に拡大表示。手札クリックで行動、緑枠キャラで攻撃',
       hintWaitOpp: '相手の行動を待っています...',
@@ -468,16 +477,23 @@
       confirmEndTurnTitle: 'このターンを終了して相手のターンに移りますか？',
       confirmEndTurnBtn: 'ターン終了を確定',
 
-      chainAtkDefTitle: '🛡️ アタック時サポート介入（防御側）',
-      chainAtkOffTitle: '⚔️ アタック時サポート介入（攻撃側）',
-      chainLastChanceTitle: '⏳ ラストチャンス介入確認',
-      chainGenericTitle: '⛓️ サポートチェーン：追加介入しますか？',
+      chainAtkDefTitle: 'アタック時サポート介入（防御側）',
+      chainAtkOffTitle: 'アタック時サポート介入（攻撃側）',
+      chainLastChanceTitle: 'ラストチャンス介入確認',
+      chainGenericTitle: 'サポート介入（チェーン応答）',
       chainResponder: '応答プレイヤー：{name}（使用可能チャクラ {c}）',
       chainNoSupports: ' ・ 発動可能なサポートなし',
+      chainInterveneGuide: '黄色く光る手札またはセットカードをクリックして発動、または「介入しない」を選択。',
       chainActivateBtn: '発動：{name} ({c})',
       chainPassNext: '介入しない（相手へ確認）',
-      chainPassResolve: '介入終了／ダメージ処理へ',
-      chainPassChain: '介入終了／チェーン解決',
+      chainPassResolve: '介入終了／解決へ',
+      chainPassChain: '介入しない／チェーン解決',
+      chainResolveTitle: '逆順解決中（最後に発動した効果から処理）',
+      chainResolveSub: '次の処理：Chain {n}《{card}》【{jutsu}】',
+      chainResolveStepBtn: 'この効果を処理（Chain {n}）',
+      chainTagNext: '次',
+      chainTagDone: '済',
+      chainTagNegated: '無効',
 
       scrySub: '右側に表示されたデッキトップ《{name}》の配置を選択：',
       scryTopBtn: 'デッキの上に戻す',
@@ -713,6 +729,7 @@
       hintExSac: 'EX Summon Cost: {hint} ({rem} more needed)',
       hintSupportTarget: 'Choose target Character for Support [{name}]',
       hintChainWait: 'Support Chain ({n}) — Waiting for {name}',
+      hintChainResolving: 'Resolving Support Chain one-by-one (LIFO)',
       hintTurn1NoAtk: 'No attacks on Turn 1: Summon Characters or Set Supports, then click End Turn',
       hintMainDefault: 'Hover any card to inspect; click hand cards to play, click green-bordered units to attack',
       hintWaitOpp: 'Waiting for opponent...',
@@ -730,16 +747,23 @@
       confirmEndTurnTitle: 'End your turn and pass to opponent?',
       confirmEndTurnBtn: 'Confirm End Turn',
 
-      chainAtkDefTitle: '🛡️ Attack Intervention (Defender)',
-      chainAtkOffTitle: '⚔️ Attack Intervention (Attacker)',
-      chainLastChanceTitle: '⏳ Last Chance Window',
-      chainGenericTitle: '⛓️ Support Chain: Respond?',
+      chainAtkDefTitle: 'Attack Intervention (Defender)',
+      chainAtkOffTitle: 'Attack Intervention (Attacker)',
+      chainLastChanceTitle: 'Last Chance Window',
+      chainGenericTitle: 'Support Intervention (Chain)',
       chainResponder: 'Priority: {name} (Chakra: {c})',
       chainNoSupports: ' · No activatable supports',
+      chainInterveneGuide: 'Click a glowing card in your hand or set area to intervene, or click Pass below.',
       chainActivateBtn: 'Play: {name} ({c}C)',
       chainPassNext: 'Pass (Opponent Check)',
       chainPassResolve: 'Stop Intervening / Resolve',
       chainPassChain: 'Pass / Resolve Chain',
+      chainResolveTitle: 'Resolving Chain One-by-One (LIFO)',
+      chainResolveSub: 'Next: Chain {n} [{card}] — {jutsu}',
+      chainResolveStepBtn: 'Resolve Chain {n}',
+      chainTagNext: 'NEXT',
+      chainTagDone: 'DONE',
+      chainTagNegated: 'NEGATED',
 
       scrySub: 'Top deck card [{name}] shown on the right. Choose where to place it:',
       scryTopBtn: 'Place on Top of Deck',
@@ -873,121 +897,358 @@
 
   const RULES_HTML = {
     zh: `
+      <div class="rules-doc-header">
+        <h2>NARUTO CARD GAME 官方中文快速指南・完整規則說明書</h2>
+        <span class="rules-doc-sub">依據萬代 NARUTO 教學牌組中文快速指南（01～07 條）整理・支援繁中／日文／英文切換</span>
+      </div>
       <div class="rules-doc-grid">
         <div class="rules-card">
-          <h3>0. 雙桌墊三排區域擺放配置</h3>
+          <div class="rules-card-head"><h3>回合流程</h3><span class="rules-card-num">01</span></div>
+          <div class="rules-flow-strip">
+            <span>直立</span><span class="rules-flow-arrow">→</span>
+            <span>抽牌</span><span class="rules-flow-arrow">→</span>
+            <span>主要階段</span><span class="rules-flow-arrow">→</span>
+            <span>回合結束</span>
+          </div>
           <ul>
-            <li><strong>最上排（第 1 排）：角色區</strong> — <strong>不限張數</strong>，正面朝上對陣對手。</li>
-            <li><strong>第二排（由左到右）</strong>：<strong>覆蓋區 ×5（只限 5 張，背面蓋牌）</strong> → <strong>Leader 卡</strong> → <strong>牌組（背面疊放）</strong>。</li>
-            <li><strong>最下排（由左到右）</strong>：<strong>查克拉卡 ×5（基本 C-001，消費翻橘色背面）</strong> → <strong>登場卡 ×1（S-001，通常登場橫置 90°）</strong> → <strong>廢棄區（點擊檢視）</strong>。</li>
-            <li><strong>左欄</strong>：上方對手手牌、中間對戰對話框、下方單排橫向可選取的我方手牌；<strong>右欄</strong>：上方滑鼠預覽整張完整卡圖、右下角確認按鈕與回合控制。</li>
+            <li><strong>直立（重置）</strong>：將橫置的領袖、角色與登場卡轉回直立。</li>
+            <li><strong>抽牌</strong>：通常抽 <strong>2 張</strong>；先攻第 1 回合只抽 <strong>1 張</strong>。</li>
+            <li><strong>主要</strong>：以任意順序執行主要階段的五種行動。</li>
+            <li><strong>結束</strong>：宣告回合結束，接著輪到對手。</li>
           </ul>
+          <div class="rules-note-box">重點提醒：<strong>回合開始不會將查克拉翻回正面。</strong></div>
         </div>
+
         <div class="rules-card">
-          <h3>1. 開局調度、回合流程與抽牌規則</h3>
+          <div class="rules-card-head"><h3>開局與勝利</h3><span class="rules-card-num">02</span></div>
+          <div class="rules-kpi-row">
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">起始手牌</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">15</div><div class="rules-kpi-lbl">領袖 LIFE</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">查克拉</div></div>
+          </div>
           <ul>
-            <li><strong>調度手牌（Mulligan）</strong>：開局抽 5 張，可選 1 次將原 5 張<strong>放回牌組最下方 → 抽出新 5 張 → 再重新洗牌</strong>。</li>
-            <li><strong>重置階段</strong>：橫置 Leader、角色與登場卡轉回直立；<strong>查克拉不會自動翻回正面</strong>。</li>
-            <li><strong>抽牌階段</strong>：<strong>通常每回合抽 2 張</strong>；先攻首回合只抽 1 張，後攻首回合抽 2 張。</li>
-            <li><strong>首回合限制</strong>：雙方各自第 1 回合皆不可攻擊（即使具備「疾走 / Rush」亦不可）。</li>
-            <li><strong>領袖回復</strong>：第 2 回合起可橫置直立中的 Leader，將所有背面查克拉翻回正面。</li>
+            <li><strong>起手準備</strong>：抽 5 張手牌（可調度 1 次：將原本 5 張放回牌組最下方 → 抽新 5 張 → 重新洗牌）；生命值依領袖卡 LIFE 設定（教學牌組為 15，預組領袖為 20）。</li>
+            <li><strong>桌面就位</strong>：領袖、登場卡（召喚卡）及 5 張查克拉卡，皆正面朝上置於對應位置。</li>
+            <li><strong>勝利條件</strong>：<strong>對手的生命值降至 0</strong>，或<strong>對手的牌庫剩 0 張時</strong>，即獲勝。</li>
+            <li><strong>首回合限制</strong>：雙方在各自的第 1 回合都不能攻擊。</li>
           </ul>
+          <div class="rules-note-box">先攻首回合抽 1 張；其餘常規回合（含後攻首回合）皆抽 2 張。</div>
         </div>
+
         <div class="rules-card">
-          <h3>2. 戰鬥、傷害與勝利條件</h3>
+          <div class="rules-card-head"><h3>主要階段（五種行動・任意順序）</h3><span class="rules-card-num">03</span></div>
           <ul>
-            <li><strong>攻擊 Leader</strong>：以攻擊者的 DMG 扣除對手 LIFE。</li>
-            <li><strong>攻擊橫置角色</strong>：從受擊角色 HP 扣除攻擊者 POW；同回合傷害累積，降至 0 以下即 KO 送入廢棄區；攻擊方不受反擊傷害。</li>
-            <li><strong>結束恢復</strong>：每個玩家的回合結束完成時，存活角色 HP 恢復原值。</li>
-            <li><strong>勝利條件</strong>：對手 LIFE 降為 0，或<strong>對手牌組剩 0 張時</strong>立即獲勝。</li>
+            <li><strong>1. 打出角色</strong>：通常先將登場卡（召喚卡）橫置，再將角色放入角色區（角色區不限張數）。</li>
+            <li><strong>2. 使用卡牌效果</strong>：依效果標示的時機、條件與費用處理。</li>
+            <li><strong>3. 設置支援</strong>：將附支援效果的角色卡<strong>背面朝上</strong>放入覆蓋區；不需付費，場上最多 5 張。</li>
+            <li><strong>4. 發動支援</strong>：支付卡面指定的查克拉與其他費用（自己回合可由手牌或覆蓋區發動）。</li>
+            <li><strong>5. 進行攻擊</strong>：以直立中的角色或領袖攻擊；詳見「04 攻擊流程」。</li>
           </ul>
+          <div class="rules-note-box">EX 角色不能以一般方式打出，須依卡面【登場條件】與說明處理。</div>
         </div>
+
         <div class="rules-card">
-          <h3>3. 支援介入與倒序結算 (LIFO)</h3>
+          <div class="rules-card-head"><h3>攻擊流程（先宣告，再處理介入）</h3><span class="rules-card-num">04</span></div>
+          <div class="rules-flow-strip">
+            <span>宣告攻擊</span><span class="rules-flow-arrow">→</span>
+            <span>選擇目標</span><span class="rules-flow-arrow">→</span>
+            <span>支援介入</span><span class="rules-flow-arrow">→</span>
+            <span>傷害檢查</span><span class="rules-flow-arrow">→</span>
+            <span>攻擊結束</span>
+          </div>
           <ul>
-            <li><strong>自己的回合可直接從手牌發動支援</strong>；<strong>對手回合只能使用已覆蓋於覆蓋區的卡</strong>。</li>
-            <li><strong>每次攻擊皆有介入環節</strong>：防守方與攻擊方皆會依序確認是否介入或停止介入，由最後發動的支援開始倒序結算。</li>
-            <li><strong>發動對象與效果登場</strong>：冒號（:）前標註對象的支援（丁次、雛田、小櫻）須有合法目標才可發動；效果登場角色會觸發【登場時】效果（除非標明效果無效化，如鳴人 EX）。ST02 佐助領袖會將手牌送入<strong>除外區 (Exile)</strong>。</li>
+            <li><strong>宣告攻擊</strong>：選擇自己的攻擊角色或領袖並將其橫置。</li>
+            <li><strong>選擇目標</strong>：選擇<strong>對手的領袖</strong>，或對手場上<strong>已橫置的角色</strong>。</li>
+            <li><strong>登場限制</strong>：角色在登場當回合不能攻擊；擁有「<strong>疾走（Rush）</strong>」可例外。</li>
+          </ul>
+          <div class="rules-note-box">即使擁有「疾走」，雙方各自的第 1 回合仍不能攻擊。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>傷害檢查（POW 攻擊力・DMG 傷害值）</h3><span class="rules-card-num">05</span></div>
+          <div class="rules-flow-strip" style="justify-content:center;">
+            <span>角色戰鬥範例：HP 8 − POW 9 = −1 → KO</span>
+          </div>
+          <ul>
+            <li><strong>攻擊領袖</strong>：以攻擊者的 <strong>DMG</strong>，扣除對手的生命值（LIFE）。</li>
+            <li><strong>攻擊角色</strong>：從受攻擊角色的 <strong>HP</strong>，扣除攻擊者的 <strong>POW</strong>；HP 降至 0 或以下即 KO（擊倒），放入棄牌區。</li>
+            <li><strong>傷害累積</strong>：同一回合內受到的傷害會累積計算。</li>
+            <li><strong>HP 恢復</strong>：當該玩家的回合結束並完成後，場上存活角色 HP 恢復原值。</li>
+          </ul>
+          <div class="rules-note-box">攻擊方不會在角色對決中受到反擊傷害。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>支援介入（輪流確認・最後發動先結算）</h3><span class="rules-card-num">06</span></div>
+          <div class="rules-flow-strip">
+            <span>首先介入的效果</span><span class="rules-flow-arrow">→</span>
+            <span>對手介入</span><span class="rules-flow-arrow">⇄</span>
+            <span>自己介入</span><span class="rules-flow-arrow">→</span>
+            <span>由最後發動逐一倒序結算</span>
+          </div>
+          <ul>
+            <li><strong>先確認時機</strong>：依卡面指定時機發動（我方主要階段、對手攻擊時、支援發動時、快速）；需支付查克拉與對應費用。</li>
+            <li><strong>輪流介入</strong>：雙方交替確認是否追加支援；雙方連續不介入後開始結算。</li>
+            <li><strong>倒序逐一結算（LIFO）</strong>：由<strong>最後發動的效果開始，一個一個依序往前處理</strong>。</li>
+          </ul>
+          <div class="rules-note-box"><strong>核心鐵則：自己的回合可從手牌或蓋牌發動支援；對手回合只能用已設置的蓋牌，且只能在對方攻擊或對方發動支援等介入時機使用！</strong></div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>查克拉與效果（支付與回復分開記）</h3><span class="rules-card-num">07</span></div>
+          <ul>
+            <li><strong>支付查克拉</strong>：依指定張數，由正面翻至背面。</li>
+            <li><strong>領袖回復</strong>：從自己的<strong>第 2 回合起</strong>，可將直立的領袖橫置，把自己的所有查克拉翻回正面。</li>
+            <li><strong>效果時機</strong>：「啟動：主要階段」限自己的主要階段；「快速（Quick）」可在自己主要階段及各種介入時機使用，仍須遵守卡面條件。</li>
+            <li><strong>支援用完後</strong>：若效果沒有寫「使此卡登場」，通常於該環結算後放入棄牌區。</li>
+          </ul>
+          <div class="rules-note-box">已設置在覆蓋區的支援卡，不會因為回合結束而被丟棄，會持續保留至發動為止。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>模擬器雙桌墊配置與操作提示</h3><span class="rules-card-num">08</span></div>
+          <ul>
+            <li><strong>桌墊三排順序</strong>：第 1 排「角色區（不限張數）」→ 第 2 排「覆蓋區 ×5、領袖、牌組」→ 第 3 排「查克拉 ×5、登場卡 ×1、廢棄區」。</li>
+            <li><strong>黃色閃爍提示</strong>：僅於「可介入發動支援」時提示自己可介入的手牌／蓋牌（對手完全看不到，普通登場不顯示）。</li>
+            <li><strong>滑鼠預覽與隱私</strong>：滑鼠移至任意可見卡牌（含自己覆蓋的蓋牌），右側即顯示完整大圖；對手無法偷看你的手牌與蓋牌。</li>
           </ul>
         </div>
       </div>
     `,
     ja: `
+      <div class="rules-doc-header">
+        <h2>NARUTO CARD GAME 公式クイックガイド・完全ルール説明書</h2>
+        <span class="rules-doc-sub">公式ティーチングデッキ クイックガイド（01〜07）準拠・繁中／日本語／English 切替対応</span>
+      </div>
       <div class="rules-doc-grid">
         <div class="rules-card">
-          <h3>0. プレイマット3段エリア配置</h3>
+          <div class="rules-card-head"><h3>ターン進行</h3><span class="rules-card-num">01</span></div>
+          <div class="rules-flow-strip">
+            <span>アクティブ（リフレッシュ）</span><span class="rules-flow-arrow">→</span>
+            <span>ドロー</span><span class="rules-flow-arrow">→</span>
+            <span>メイン</span><span class="rules-flow-arrow">→</span>
+            <span>エンド</span>
+          </div>
           <ul>
-            <li><strong>最前列（1段目）：キャラエリア</strong> — <strong>枚数無制限</strong>、表向きで配置します。</li>
-            <li><strong>2段目（左から右）</strong>：<strong>セットエリア ×5（最大5枚・裏向き）</strong> → <strong>リーダー</strong> → <strong>デッキ</strong>。</li>
-            <li><strong>3段目（左から右）</strong>：<strong>チャクラカード ×5（消費時は裏向き）</strong> → <strong>登場カード ×1（通常登場でレスト）</strong> → <strong>トラッシュ（クリックで確認）</strong>。</li>
-            <li><strong>左列</strong>：相手手札・チャット／ログ・自分の1列手札；<strong>右列</strong>：カード拡大プレビュー（上）と確定ボタン・ターン操作パネル（右下）。</li>
+            <li><strong>アクティブ</strong>：レスト状態のリーダー・キャラ・登場カードをアクティブに戻す。</li>
+            <li><strong>ドロー</strong>：通常 <strong>2枚</strong>ドロー（先攻1ターン目のみ <strong>1枚</strong>）。</li>
+            <li><strong>メイン</strong>：任意の順番でメインフェイズの行動を実行。</li>
+            <li><strong>エンド</strong>：ターン終了を宣言し、相手のターンへ移る。</li>
           </ul>
+          <div class="rules-note-box">注意：<strong>ターン開始時にチャクラは自動で裏から表に戻りません。</strong></div>
         </div>
+
         <div class="rules-card">
-          <h3>1. マリガン・ターン進行・ドロー</h3>
+          <div class="rules-card-head"><h3>ゲーム準備と勝利条件</h3><span class="rules-card-num">02</span></div>
+          <div class="rules-kpi-row">
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">初期手札</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">15</div><div class="rules-kpi-lbl">リーダーLIFE</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">チャクラ</div></div>
+          </div>
           <ul>
-            <li><strong>手札引き直し（マリガン）</strong>：初期手札5枚を確認し、1度だけ<strong>5枚をデッキの一番下に置く → 新たに5枚引く → シャッフル</strong>が可能。</li>
-            <li><strong>リフレッシュ</strong>：レスト状態のリーダー・キャラ・登場カードをアクティブに戻す（<strong>チャクラは自動回復しない</strong>）。</li>
-            <li><strong>ドロー</strong>：<strong>通常2枚ドロー</strong>（先攻1ターン目のみ1枚、後攻1ターン目は2枚）。</li>
-            <li><strong>1ターン目攻撃不可</strong>：先攻・後攻とも各自の1ターン目は【速攻】持ちでもアタック不可。</li>
-            <li><strong>チャクラ回復</strong>：自分の第2ターン以降、リーダーをレストにして全チャクラを表向きに回復可能。</li>
+            <li><strong>初期準備</strong>：手札5枚を引く（1度だけマリガン可：5枚をデッキ下に置く → 新たに5枚引く → シャッフル）。LIFEはリーダー指定値（デモ15／スターター20）。</li>
+            <li><strong>初期配置</strong>：リーダー・登場カード・チャクラ5枚を表向きで所定位置に置く。</li>
+            <li><strong>勝利条件</strong>：<strong>相手のLIFEを0にする</strong>、または<strong>相手のデッキが0枚になった時点</strong>で勝利。</li>
+            <li><strong>1ターン目攻撃不可</strong>：先攻・後攻とも各自の1ターン目はアタック不可。</li>
           </ul>
+          <div class="rules-note-box">先攻1ターン目は1枚ドロー、それ以外の通常ターンはすべて2枚ドロー。</div>
         </div>
+
         <div class="rules-card">
-          <h3>2. バトル・ダメージ・勝利条件</h3>
+          <div class="rules-card-head"><h3>メインフェイズ（5つの行動・順不同）</h3><span class="rules-card-num">03</span></div>
           <ul>
-            <li><strong>リーダーへのアタック</strong>：攻撃側の <strong>DMG</strong> 分だけ相手の LIFE を減らす。</li>
-            <li><strong>レストキャラへのアタック</strong>：防御側の <strong>HP</strong> から攻撃側の <strong>POW</strong> を引き、0以下で KO（トラッシュ送り）。攻撃側は反撃ダメージを受けない。</li>
-            <li><strong>ターン終了時回復</strong>：ターン終了時に生き残っている全キャラのダメージを回復。</li>
-            <li><strong>勝利条件</strong>：相手の <strong>LIFE が 0</strong> になるか、<strong>相手デッキが 0 枚</strong>になった時点で勝利。</li>
+            <li><strong>1. キャラを登場</strong>：登場カードをレストにし、手札からキャラをキャラエリアへ出す（枚数無制限）。</li>
+            <li><strong>2. カード効果の使用</strong>：記載されたタイミング・条件・コストに従って処理。</li>
+            <li><strong>3. サポートをセット</strong>：サポート持ちキャラを<strong>裏向き</strong>でセットエリアに置く（コスト不要・最大5枚）。</li>
+            <li><strong>4. サポートを発動</strong>：指定されたチャクラ等のコストを支払う（自分ターンは手札／セットから発動可）。</li>
+            <li><strong>5. アタックを行う</strong>：アクティブのキャラまたはリーダーで攻撃（「04 アタック手順」参照）。</li>
           </ul>
+          <div class="rules-note-box">EXキャラは通常登場できず、カード記載の【登場条件】に従って登場させます。</div>
         </div>
+
         <div class="rules-card">
-          <h3>3. サポート介入と逆順解決（LIFO）</h3>
+          <div class="rules-card-head"><h3>アタック手順（宣言 → 介入 → ダメージ）</h3><span class="rules-card-num">04</span></div>
+          <div class="rules-flow-strip">
+            <span>アタック宣言</span><span class="rules-flow-arrow">→</span>
+            <span>対象選択</span><span class="rules-flow-arrow">→</span>
+            <span>サポート介入</span><span class="rules-flow-arrow">→</span>
+            <span>ダメージ判定</span><span class="rules-flow-arrow">→</span>
+            <span>アタック終了</span>
+          </div>
           <ul>
-            <li><strong>自分のターンは手札からもサポート発動可能</strong>。<strong>相手ターンはセット済みのカードのみ発動可能</strong>。</li>
-            <li><strong>アタックごとの介入確認</strong>：サポートの有無に関わらず、防御側・攻撃側の順で介入確認を行い、最後に発動した効果から逆順に解決します。</li>
-            <li><strong>対象条件と除外（Exile）</strong>：コロン（:）前に選択対象があるカードは適正対象が必要。ST02 サスケのリーダー効果は手札をトラッシュではなく<strong>除外エリア</strong>に置きます。</li>
+            <li><strong>アタック宣言</strong>：自分のキャラまたはリーダーを選びレストにする。</li>
+            <li><strong>対象選択</strong>：<strong>相手リーダー</strong>、または<strong>レスト状態の相手キャラ</strong>を選択。</li>
+            <li><strong>召喚酔い</strong>：登場したターンはアタック不可。ただし「<strong>速攻（Rush）</strong>」は例外。</li>
+          </ul>
+          <div class="rules-note-box">「速攻」を持っていても、先攻・後攻それぞれの1ターン目はアタック不可。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>ダメージ判定（POW＝攻撃力・DMG＝ダメージ）</h3><span class="rules-card-num">05</span></div>
+          <div class="rules-flow-strip" style="justify-content:center;">
+            <span>キャラ戦闘例：HP 8 − POW 9 = −1 → KO</span>
+          </div>
+          <ul>
+            <li><strong>リーダー攻撃</strong>：攻撃側の <strong>DMG</strong> 分だけ相手のLIFEを減らす。</li>
+            <li><strong>キャラ攻撃</strong>：防御キャラの <strong>HP</strong> から攻撃側の <strong>POW</strong> を引き、0以下でKO（トラッシュ送り）。</li>
+            <li><strong>ダメージ蓄積</strong>：同一ターン中のダメージは蓄積されます。</li>
+            <li><strong>HP回復</strong>：ターン終了処理の完了時に、生存キャラのHPは元に戻ります。</li>
+          </ul>
+          <div class="rules-note-box">攻撃側キャラはバトルで反撃ダメージを受けません。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>サポート介入（交互確認・後入れ先出し）</h3><span class="rules-card-num">06</span></div>
+          <div class="rules-flow-strip">
+            <span>最初の発動</span><span class="rules-flow-arrow">→</span>
+            <span>相手介入</span><span class="rules-flow-arrow">⇄</span>
+            <span>自分介入</span><span class="rules-flow-arrow">→</span>
+            <span>最後の発動から1つずつ逆順解決</span>
+          </div>
+          <ul>
+            <li><strong>タイミング確認</strong>：指定タイミング（自分のメイン中／相手のアタック中／サポート発動時／クイック）とコストを満たして発動。</li>
+            <li><strong>交互介入</strong>：双方が交互に追加介入を確認し、連続してパスしたら解決開始。</li>
+            <li><strong>逆順個別解決（LIFO）</strong>：<strong>最後に発動したサポートから1つずつ順番に処理</strong>します。</li>
+          </ul>
+          <div class="rules-note-box"><strong>重要ルール：自分ターンは手札からも発動可能。相手ターンはセット済みのカードのみ発動でき、相手のアタック時やサポート連鎖時など正当な介入タイミングでのみ開けます。</strong></div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>チャクラと効果（支払い・回復を分けて管理）</h3><span class="rules-card-num">07</span></div>
+          <ul>
+            <li><strong>チャクラ支払い</strong>：指定枚数だけ表向きから裏向きにする。</li>
+            <li><strong>リーダー回復</strong>：自分の<strong>第2ターン以降</strong>、リーダーをレストにして全チャクラを表向きに戻せる。</li>
+            <li><strong>効果タイミング</strong>：「起動メイン」は自分のメイン限定；「クイック」は自分メインや各種介入タイミングで発動可能。</li>
+            <li><strong>使用後のサポート</strong>：「このカードを登場させる」記述がなければ、解決後トラッシュへ置く。</li>
+          </ul>
+          <div class="rules-note-box">セットエリアに置いたサポートはターン終了時に捨てられず、場に残り続けます。</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>シミュレーター操作と画面配置</h3><span class="rules-card-num">08</span></div>
+          <ul>
+            <li><strong>3段プレイマット</strong>：1段目「キャラエリア（無制限）」→ 2段目「セット×5・リーダー・デッキ」→ 3段目「チャクラ×5・登場カード・トラッシュ」。</li>
+            <li><strong>黄色パルス発光</strong>：介入発動可能なカードのみ自分に光って通知されます（通常登場時は光らず、相手には一切見えません）。</li>
+            <li><strong>ホバー拡大・秘匿情報</strong>：カードにカーソルを合わせると右側に拡大表示。相手の手札・セットカードは完全秘匿されます。</li>
           </ul>
         </div>
       </div>
     `,
     en: `
+      <div class="rules-doc-header">
+        <h2>NARUTO CARD GAME — Official Quick Guide & Complete Rulebook</h2>
+        <span class="rules-doc-sub">Structured from the Official Teaching Deck Quick Guide (Sections 01–07) · ZH / JA / EN</span>
+      </div>
       <div class="rules-doc-grid">
         <div class="rules-card">
-          <h3>0. Dual Playmat 3-Row Layout</h3>
+          <div class="rules-card-head"><h3>Turn Flow</h3><span class="rules-card-num">01</span></div>
+          <div class="rules-flow-strip">
+            <span>Refresh</span><span class="rules-flow-arrow">→</span>
+            <span>Draw</span><span class="rules-flow-arrow">→</span>
+            <span>Main Phase</span><span class="rules-flow-arrow">→</span>
+            <span>End Phase</span>
+          </div>
           <ul>
-            <li><strong>Front Row: Character Area</strong> — <strong>Unlimited slots</strong>, face-up facing your opponent.</li>
-            <li><strong>Row 2 (Left → Right)</strong>: <strong>Set Support Area ×5 (max 5, face-down)</strong> → <strong>Leader Card</strong> → <strong>Main Deck</strong>.</li>
-            <li><strong>Row 3 (Left → Right)</strong>: <strong>5 Basic Chakra Cards</strong> (flip face-down when spent) → <strong>1 Summon Card</strong> (rests 90° to Normal Summon) → <strong>Trash Pile</strong> (click to view).</li>
-            <li><strong>Left Column</strong>: Opponent hand, Chat & Battle Log, single-row overlapping Player Hand; <strong>Right Column</strong>: Full Card Hover Preview (top) + Bottom-Right Action & Confirmation Dock.</li>
+            <li><strong>Refresh</strong>: Turn rested Leader, Characters, and Summon Card back to Active.</li>
+            <li><strong>Draw</strong>: Normally draw <strong>2 cards</strong> (First player draws only <strong>1</strong> on Turn 1).</li>
+            <li><strong>Main</strong>: Perform Main Phase actions in any order.</li>
+            <li><strong>End</strong>: Declare end of turn and pass to your opponent.</li>
           </ul>
+          <div class="rules-note-box">Important: <strong>CHAKRA cards do NOT flip face-up automatically at the start of your turn.</strong></div>
         </div>
+
         <div class="rules-card">
-          <h3>1. Mulligan, Turn Flow & Drawing</h3>
+          <div class="rules-card-head"><h3>Setup & Victory</h3><span class="rules-card-num">02</span></div>
+          <div class="rules-kpi-row">
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">Starting Hand</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">15</div><div class="rules-kpi-lbl">Leader LIFE</div></div>
+            <div class="rules-kpi"><div class="rules-kpi-val">5</div><div class="rules-kpi-lbl">CHAKRA</div></div>
+          </div>
           <ul>
-            <li><strong>Mulligan</strong>: Draw 5 starting cards; once, you may place all 5 on the <strong>bottom of your deck → draw 5 new cards → then shuffle your deck</strong>.</li>
-            <li><strong>Refresh Phase</strong>: Set rested Leader, Characters, and Summon Card active. <em>(CHAKRA does NOT refresh automatically!)</em></li>
-            <li><strong>Draw Phase</strong>: Normally <strong>draw 2 cards</strong> (First player draws <strong>1</strong> on Turn 1; Second player draws <strong>2</strong> on Turn 1).</li>
-            <li><strong>Turn 1 No-Attack</strong>: Neither player may attack on their own first turn (even with <strong>[Rush]</strong>).</li>
-            <li><strong>Leader Recovery</strong>: From your Turn 2 onward, rest your active Leader to flip all CHAKRA face-up.</li>
+            <li><strong>Opening Hand</strong>: Draw 5 cards (1 Mulligan allowed: place all 5 on deck bottom → draw 5 new → shuffle). Starting LIFE matches your Leader (15 Demo / 20 Starter).</li>
+            <li><strong>Board Setup</strong>: Place Leader, Summon Card, and 5 CHAKRA cards face-up in their zones.</li>
+            <li><strong>Victory</strong>: Win immediately if your opponent's <strong>LIFE hits 0</strong> OR their <strong>Deck hits 0 cards</strong>.</li>
+            <li><strong>Turn 1 Restriction</strong>: Neither player may attack on their own first turn.</li>
           </ul>
+          <div class="rules-note-box">First player draws 1 on Turn 1; all other turns (including Player 2's Turn 1) draw 2 cards.</div>
         </div>
+
         <div class="rules-card">
-          <h3>2. Combat, Damage & Win Conditions</h3>
+          <div class="rules-card-head"><h3>Main Phase (5 Actions, Any Order)</h3><span class="rules-card-num">03</span></div>
           <ul>
-            <li><strong>Attacking Leader</strong>: Deal the attacker's <strong>DMG</strong> to opponent's Leader LIFE.</li>
-            <li><strong>Attacking Rested Character</strong>: Subtract attacker's <strong>POW</strong> from defender's <strong>HP</strong>; damage accumulates during the turn and K.O.s at 0 or below. Attackers take no counter-damage.</li>
-            <li><strong>End Phase Heal</strong>: Surviving Characters heal all damage at the end of each turn.</li>
-            <li><strong>Victory</strong>: Reduce opponent's LIFE to <strong>0</strong>, OR reduce opponent's Deck to <strong>0 cards</strong>!</li>
+            <li><strong>1. Summon Character</strong>: Rest your Summon Card to play 1 non-EX Character into your Character Area (unlimited slots).</li>
+            <li><strong>2. Use Card Effects</strong>: Follow each card's stated timing, condition, and cost.</li>
+            <li><strong>3. Set Support</strong>: Place a Character with Support <strong>face-down</strong> in your Set Area (free, up to 5 cards).</li>
+            <li><strong>4. Activate Support</strong>: Pay the printed CHAKRA and any additional cost (from Hand or Set Area on your turn).</li>
+            <li><strong>5. Attack</strong>: Attack with an active Character or Leader (see Section 04).</li>
           </ul>
+          <div class="rules-note-box">EX Characters cannot be summoned normally — follow their [Summon Requirements].</div>
         </div>
+
         <div class="rules-card">
-          <h3>3. Support Intervention & LIFO Chains</h3>
+          <div class="rules-card-head"><h3>Attack Flow (Declare First, Then Intervene)</h3><span class="rules-card-num">04</span></div>
+          <div class="rules-flow-strip">
+            <span>Declare Attack</span><span class="rules-flow-arrow">→</span>
+            <span>Choose Target</span><span class="rules-flow-arrow">→</span>
+            <span>Support Cut-In</span><span class="rules-flow-arrow">→</span>
+            <span>Damage Check</span><span class="rules-flow-arrow">→</span>
+            <span>End Attack</span>
+          </div>
           <ul>
-            <li><strong>On your own turn</strong>, activate Supports from <strong>Hand OR Set Area</strong>; <strong>on opponent's turn</strong>, ONLY from your face-down Set Area.</li>
-            <li><strong>Mandatory Attack Cut-In</strong>: Every attack opens an intervention window for Defender then Attacker; chains resolve backwards (Last In, First Out).</li>
-            <li><strong>Targeting & Exile</strong>: Pre-colon targets (Choji, Hinata, Sakura) require a valid character on field. Effect summons trigger <strong>[On Summon]</strong> unless effects are negated (e.g. Naruto EX). ST02 Sasuke sends 1 hand card to the separate <strong>Exile</strong> zone.</li>
+            <li><strong>Declare Attack</strong>: Rest your attacking Character or Leader.</li>
+            <li><strong>Choose Target</strong>: Target the opponent's <strong>Leader</strong> or an opponent's <strong>Rested Character</strong>.</li>
+            <li><strong>Summon Sickness</strong>: Characters cannot attack on the turn summoned unless they have <strong>[Rush]</strong>.</li>
+          </ul>
+          <div class="rules-note-box">Even with [Rush], neither player can attack on their own first turn.</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>Damage Check (POW vs HP · DMG vs LIFE)</h3><span class="rules-card-num">05</span></div>
+          <div class="rules-flow-strip" style="justify-content:center;">
+            <span>Combat Example: HP 8 − POW 9 = −1 → K.O.</span>
+          </div>
+          <ul>
+            <li><strong>Attacking Leader</strong>: Subtract attacker's <strong>DMG</strong> from opponent's LIFE.</li>
+            <li><strong>Attacking Character</strong>: Subtract attacker's <strong>POW</strong> from defender's <strong>HP</strong>; 0 or below = K.O. (sent to Trash).</li>
+            <li><strong>Damage Accumulation</strong>: Damage dealt to a Character accumulates within the same turn.</li>
+            <li><strong>End-of-Turn Heal</strong>: Surviving Characters restore full HP when the turn ends.</li>
+          </ul>
+          <div class="rules-note-box">Attacking Characters do not take counter-damage during Character combat.</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>Support Intervention (Alternating & LIFO)</h3><span class="rules-card-num">06</span></div>
+          <div class="rules-flow-strip">
+            <span>Initial Support</span><span class="rules-flow-arrow">→</span>
+            <span>Opponent Cut-In</span><span class="rules-flow-arrow">⇄</span>
+            <span>Self Cut-In</span><span class="rules-flow-arrow">→</span>
+            <span>Resolve Last-In First-Out One-by-One</span>
+          </div>
+          <ul>
+            <li><strong>Check Timing</strong>: Activate only during valid windows (Your Main, Opponent's Attack, Support Activated, Quick) and pay costs.</li>
+            <li><strong>Alternating Priority</strong>: Players take turns deciding whether to chain another Support; once both pass consecutively, resolution begins.</li>
+            <li><strong>Step-by-Step LIFO Resolution</strong>: Effects resolve <strong>one-by-one starting from the last activated card backwards</strong>.</li>
+          </ul>
+          <div class="rules-note-box"><strong>Key Rule: On your own turn you may activate Supports from Hand or Set Area; on your opponent's turn you may ONLY activate face-down Set Supports during valid intervention windows (opponent's attack or chain).</strong></div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>CHAKRA & Effects</h3><span class="rules-card-num">07</span></div>
+          <ul>
+            <li><strong>Paying CHAKRA</strong>: Flip the required number of face-up CHAKRA cards face-down.</li>
+            <li><strong>Leader Recovery</strong>: From your <strong>Turn 2 onward</strong>, rest your active Leader to flip all your CHAKRA face-up.</li>
+            <li><strong>Effect Timings</strong>: [Activate: Main] is your Main Phase only; [Quick] works on your Main Phase and intervention windows while respecting card conditions.</li>
+            <li><strong>After Resolution</strong>: Unless the effect says "Summon this card", resolved Supports are placed in the Trash.</li>
+          </ul>
+          <div class="rules-note-box">Set Supports stay face-down across turns and are not discarded at End Phase.</div>
+        </div>
+
+        <div class="rules-card">
+          <div class="rules-card-head"><h3>Simulator Layout & Visual Indicators</h3><span class="rules-card-num">08</span></div>
+          <ul>
+            <li><strong>3-Row Playmat</strong>: Row 1 Character Area (unlimited) → Row 2 Set Area ×5, Leader, Deck → Row 3 CHAKRA ×5, Summon Card, Trash.</li>
+            <li><strong>Yellow Intervention Glow</strong>: Appears ONLY on your own cards eligible to intervene during an intervention window (never during normal summon, and completely invisible to your opponent).</li>
+            <li><strong>Hover Preview & Privacy</strong>: Hover any visible card (including your own face-down sets) to inspect in the right pane; opponent hands and sets remain strictly hidden.</li>
           </ul>
         </div>
       </div>

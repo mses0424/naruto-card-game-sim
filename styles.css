@@ -1018,6 +1018,23 @@ body {
   gap: 2px;
 }
 
+.dock-chain-item {
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.dock-chain-item.is-next {
+  background: #fff3dc;
+  color: #9a3412;
+  font-weight: 800;
+  border: 1px solid #f59e0b;
+}
+
+.dock-chain-item.is-done {
+  color: #8a95a5;
+  text-decoration: line-through;
+}
+
 .dock-confirm-btns {
   display: flex;
   gap: 5px;
@@ -1206,23 +1223,30 @@ body {
   z-index: 4;
 }
 
-/* High-Visibility Pulsing Target Selection Highlights! */
+/* High-Visibility Target Selection Highlights (Steady, NO yellow vibration) */
 #arena-root.is-targeting-mode .ncg-card:not(.selectable):not(.selected) {
   opacity: 0.58;
   filter: saturate(0.75);
 }
 
 .ncg-card.selectable {
-  border: 2.5px solid #f59e0b;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.48), 0 0 14px rgba(234, 88, 12, 0.55);
-  animation: targetPulseGlow 1.05s ease-in-out infinite;
+  border: 2.5px solid #ea580c;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.36), 0 0 10px rgba(234, 88, 12, 0.32);
   z-index: 5;
+}
+
+/* Yellow Pulsing Vibration: EXCLUSIVELY for local player's activatable Intervention cards (never shown to opponent or on normal summon) */
+.ncg-card.can-intervene {
+  border: 2.5px solid #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.52), 0 0 14px rgba(234, 88, 12, 0.58);
+  animation: targetPulseGlow 1.05s ease-in-out infinite;
+  z-index: 6;
 }
 
 .ncg-card.selected {
   border: 2.5px solid #ea580c;
-  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.55), 0 0 14px rgba(234, 88, 12, 0.5);
-  z-index: 6;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.55), 0 0 12px rgba(234, 88, 12, 0.45);
+  z-index: 7;
 }
 
 @keyframes targetPulseGlow {
@@ -1419,9 +1443,33 @@ body {
   max-height: 220px;
 }
 
+.rules-doc-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-soft);
+}
+
+.rules-doc-header h2 {
+  font-size: 17px;
+  color: var(--text);
+}
+
+.rules-doc-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
 .rules-doc-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
   gap: 14px;
 }
 
@@ -1433,12 +1481,90 @@ body {
   line-height: 1.65;
   font-size: 13px;
   box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.rules-card h3 { font-size: 14.5px; margin-bottom: 8px; }
-.rules-card ul { padding-left: 18px; color: #5c493b; }
+.rules-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+
+.rules-card-num {
+  font-family: Consolas, monospace;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  background: #33261d;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.rules-card h3 { font-size: 15px; margin: 0; color: var(--text); }
+.rules-card ul { padding-left: 18px; color: #5c493b; margin: 0; }
 .rules-card li { margin-bottom: 5px; }
 .rules-card strong { color: var(--text); }
+
+.rules-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.rules-kpi {
+  background: var(--bg-warm);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.rules-kpi-val {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--accent);
+  line-height: 1.15;
+}
+
+.rules-kpi-lbl {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.rules-flow-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 9px;
+  background: #fff9f2;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #7c3513;
+}
+
+.rules-flow-arrow {
+  color: #b58d6c;
+  font-weight: 700;
+}
+
+.rules-note-box {
+  background: #f8f4ef;
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #5c493b;
+  margin-top: auto;
+}
 
 
 /* ================= PUBLIC LOBBY, QUICK MATCH & FRIENDS ================= */

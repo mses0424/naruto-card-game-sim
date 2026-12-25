@@ -30,6 +30,7 @@
       const aiNeedsChain = s.chain && s.chain.priorityPlayer === this.playerIdx;
       const aiTurn =
         !s.chain &&
+        !s.pendingChainResume &&
         !s.battle &&
         !s.pendingPrompt &&
         s.phase === NCG.PHASES.MAIN &&

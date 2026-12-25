@@ -14,6 +14,7 @@
       effectiveDmg = null,
       hasRush = false,
       selectable = false,
+      canIntervene = false,
       selected = false,
       targetLabel = '',
       clickableAttack = false,
@@ -25,7 +26,7 @@
 
     if (faceDown) {
       return `
-        <div class="ncg-card ncg-card-facedown ${compact ? 'compact' : ''} ${selectable ? 'selectable' : ''}">
+        <div class="ncg-card ncg-card-facedown ${compact ? 'compact' : ''} ${canIntervene ? 'can-intervene' : ''} ${selectable ? 'selectable' : ''}">
           <div class="card-img-frame">
             <img class="card-official-img" src="assets/cards/card_back_main.jpg" alt="NARUTO CARD BACK" />
             ${badgeText ? `<div class="card-live-overlay"><span class="card-stat-pill">${badgeText}</span></div>` : ''}
@@ -86,7 +87,7 @@
         : '';
 
     return `
-      <div class="ncg-card ${compact ? 'compact' : ''} ${restedClass} ${isAttackLocked ? 'is-attack-locked' : ''} ${selectable ? 'selectable' : ''} ${selected ? 'selected' : ''} ${clickableAttack ? 'can-attack' : ''}">
+      <div class="ncg-card ${compact ? 'compact' : ''} ${restedClass} ${isAttackLocked ? 'is-attack-locked' : ''} ${canIntervene ? 'can-intervene' : ''} ${selectable ? 'selectable' : ''} ${selected ? 'selected' : ''} ${clickableAttack ? 'can-attack' : ''}">
         <div class="card-img-frame">
           <img class="card-official-img" src="${imgSrc}" alt="${def.id} ${def.nameZh}" loading="lazy" />
           ${lockOverlayHtml}

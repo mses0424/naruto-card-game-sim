@@ -484,6 +484,53 @@
       }
     });
 
+    // 19. Strict Support Timing Gate + Step-by-Step LIFO Chain Resolution
+    test('19. 支援發動時機嚴格限制（對手主要階段禁開、不可自康）+ 逐環倒序結算 (Step-by-Step LIFO)', () => {
+      // A. Non-active player CANNOT open Quick set support during opponent's Main Phase!
+      const e1 = createEngine('JUMP_FESTA_2027');
+      e1.state.players[0].hand = [];
+      e1.state.players[1].hand = [];
+      placeChar(e1, 0, 'N-011');
+      const p1Quick = setSup(e1, 1, 'N-002'); // Choji Quick
+      assert(e1.getActivatableSupports(1, 'MAIN').length === 0, 'Opponent cannot open Quick support during P0 Main Phase');
+      assert(!e1.activateSupport(1, p1Quick.uid), 'activateSupport rejects opponent Main Phase Quick activation');
+
+      // B. Attacker cannot activate [During Opponent's Attack] card during own attack; Defender CAN!
+      e1.state.players[0].turnsTaken = 2;
+      const p0Shika = setSup(e1, 0, 'N-008'); // Shikamaru OPPONENT_ATTACK
+      const p1Shika = setSup(e1, 1, 'N-008');
+      const atk = e1.state.players[0].characters[0];
+      e1.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: atk.uid, targetKind: 'LEADER' });
+      assert(e1.getActivatableSupports(1, 'ATTACK').some((x) => x.uid === p1Shika.uid), 'Defender can activate OPPONENT_ATTACK');
+      assert(e1.getActivatableSupports(0, 'ATTACK').length === 0, 'Attacker has no priority before Defender passes');
+      e1.passChainPriority(1);
+      assert(!e1.getActivatableSupports(0, 'ATTACK').some((x) => x.uid === p0Shika.uid), 'Attacker CANNOT activate OPPONENT_ATTACK on own attack');
+
+      // C. Step-by-Step LIFO Resolution resolves ONE link per call!
+      const e2 = new NCG.NarutoGameEngine({ stepByStepChain: true });
+      e2.startMatch({ rulesetId: 'JUMP_FESTA_2027', mode: 'SANDBOX_2P', firstPlayer: 0, skipMulligan: true });
+      e2.state.players[0].hand = [];
+      e2.state.players[1].hand = [];
+      placeChar(e2, 0, 'N-011');
+      placeChar(e2, 1, 'N-019');
+      const rasengan = setSup(e2, 0, 'N-004');
+      const shisui = setSup(e2, 1, 'N-016');
+      e2.activateSupport(0, rasengan.uid);
+      e2.activateSupport(1, shisui.uid);
+      passChainToResolve(e2);
+      // Should pause BEFORE resolving Chain 2!
+      assert(e2.state.pendingChainResume && e2.state.pendingChainResume.nextIndex === 1, 'Step-by-step pauses at Chain 2 (Shisui) first');
+      assert(e2.state.players[1].leader.life === 15, 'Shisui has NOT resolved yet');
+      // Step 1: Resolve Chain 2 (Shisui negates Rasengan, -1 LIFE)
+      assert(e2.resolveNextChainLink(), 'Step 1 resolves Chain 2');
+      assert(e2.state.players[1].leader.life === 14, 'Shisui resolved (-1 LIFE)');
+      assert(e2.state.pendingChainResume && e2.state.pendingChainResume.nextIndex === 0, 'Pauses at Chain 1 (negated Rasengan) next');
+      // Step 2: Resolve Chain 1 (negated Rasengan -> Trash, units survive)
+      assert(e2.resolveNextChainLink(), 'Step 2 resolves Chain 1');
+      assert(e2.state.pendingChainResume === null, 'Chain resolution complete');
+      assert(e2.state.players[0].characters.length === 1 && e2.state.players[1].characters.length === 1, 'Both units survived negated Rasengan');
+    });
+
     // Render test results
     const passed = results.filter((r) => r.ok).length;
     const sumEl = document.getElementById('summary');

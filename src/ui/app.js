@@ -142,6 +142,7 @@
 
   function init() {
     engine = new NCG.NarutoGameEngine({
+      stepByStepChain: true,
       onStateChange: (state) => {
         if (net && net.role === 'HOST' && net.connected) {
           net.broadcastState(state);
@@ -509,6 +510,7 @@
       case 'SET_SUPPORT': engine.setSupport(pi, args.cardUid); break;
       case 'ACTIVATE_SUPPORT': engine.activateSupport(pi, args.supportUid, args.opts || {}); break;
       case 'PASS_CHAIN': engine.passChainPriority(pi); break;
+      case 'STEP_CHAIN_RESOLVE': engine.resolveNextChainLink(); break;
       case 'LEADER_SKILL': engine.activateLeaderAbility(pi, args.target || null); break;
       case 'LEADER_RECOVER': engine.performLeaderRecovery(pi); break;
       case 'CHAR_ABILITY': engine.activateCharacterAbility(pi, args.unitUid); break;
@@ -1034,7 +1036,12 @@
     if (!s) return;
 
     const { topIdx, bottomIdx } = getPerspectivePlayers();
-    const activeHandIdx = appState.mode === 'SANDBOX_2P' ? s.activePlayer : bottomIdx;
+    const activeHandIdx =
+      appState.mode === 'SANDBOX_2P'
+        ? s.chain
+          ? s.chain.priorityPlayer
+          : s.activePlayer
+        : bottomIdx;
     const otherHandIdx = 1 - activeHandIdx;
 
     renderLeftOppHand(s.players[otherHandIdx]);
@@ -1152,13 +1159,27 @@
       s.phase === NCG.PHASES.MAIN &&
       s.activePlayer === playerIdx &&
       !s.chain &&
+      !s.pendingChainResume &&
       !s.battle &&
       !s.pendingPrompt;
+
+    const isChainHandWindow =
+      Boolean(s.chain) &&
+      s.chain.priorityPlayer === playerIdx &&
+      canPlayerControl(playerIdx) &&
+      !s.pendingPrompt &&
+      !s.pendingChainResume &&
+      !appState.pendingSupportTarget;
 
     const handActivatableIds = new Set(
       canAct
         ? engine
             .getActivatableSupports(playerIdx, 'MAIN')
+            .filter((x) => x.sourceZone === 'hand')
+            .map((x) => x.uid)
+        : isChainHandWindow
+        ? engine
+            .getActivatableSupports(playerIdx, s.chain.trigger)
             .filter((x) => x.sourceZone === 'hand')
             .map((x) => x.uid)
         : []
@@ -1186,12 +1207,14 @@
           <span class="hand-picked-name" title="${cardName(pickedCard.def)}">${cardName(pickedCard.def)}</span>
           <div class="hand-action-btns">
             ${
-              isEx
-                ? `<button class="btn btn-primary" data-ex-summon="${pickedCard.uid}" ${canEx ? '' : 'disabled'}>${t('btnExSummon')}</button>`
-                : `<button class="btn btn-green" data-norm-summon="${pickedCard.uid}" ${canNorm ? '' : 'disabled'}>${t('btnSummon')}</button>`
+              !isChainHandWindow
+                ? isEx
+                  ? `<button class="btn btn-primary" data-ex-summon="${pickedCard.uid}" ${canEx ? '' : 'disabled'}>${t('btnExSummon')}</button>`
+                  : `<button class="btn btn-green" data-norm-summon="${pickedCard.uid}" ${canNorm ? '' : 'disabled'}>${t('btnSummon')}</button>`
+                : ''
             }
             ${
-              pickedCard.def.support
+              !isChainHandWindow && pickedCard.def.support
                 ? `<button class="btn btn-blue" data-set-support="${pickedCard.uid}" ${canSet ? '' : 'disabled'}>${t('btnSetSupport')}</button>`
                 : ''
             }
@@ -1213,11 +1236,9 @@
       <div class="hand-fan-row" id="hand-scroll-grid" style="--hand-gap:${overlapPx}px;">
         ${p.hand
           .map((card, i) => {
-            const isEx = card.def.type === 'EX_CHARACTER';
-            const canNorm = canAct && engine.canNormalSummon(playerIdx, card.uid);
-            const canEx = canAct && engine.canExSummon(playerIdx, card.uid);
-            const canPlaySupFromHand = handActivatableIds.has(card.uid);
             const isPicked = appState.selectedHandUid === card.uid;
+            // Yellow intervention pulse ONLY during an active intervention window on playable hand supports (NEVER on normal summon!)
+            const canIntervene = isChainHandWindow && handActivatableIds.has(card.uid);
 
             return `
               <div class="hand-fan-card ${isPicked ? 'is-picked' : ''}" data-hand-uid="${card.uid}" style="z-index:${isPicked ? 50 : i + 1};">
@@ -1225,7 +1246,7 @@
                   compact: false,
                   cardLang: lang,
                   selected: isPicked,
-                  selectable: canNorm || canEx || canPlaySupFromHand,
+                  canIntervene,
                 })}
               </div>
             `;
@@ -1401,8 +1422,16 @@
 
     // 2. Row 2 (L -> R): 5 Set Supports | Leader Card | Deck (Official Card Back)
     const context = s.battle ? 'ATTACK' : s.phase === NCG.PHASES.LAST_CHANCE ? 'LAST_CHANCE' : 'MAIN';
+    const canOpenSetNow =
+      canControl &&
+      !s.pendingPrompt &&
+      !s.pendingChainResume &&
+      (s.chain
+        ? s.chain.priorityPlayer === player.idx
+        : s.activePlayer === player.idx && s.phase === NCG.PHASES.MAIN && !s.battle);
+
     const activatableSupportIds = new Set(
-      canControl && (!s.chain || s.chain.priorityPlayer === player.idx)
+      canOpenSetNow
         ? engine
             .getActivatableSupports(player.idx, context)
             .filter((x) => x.sourceZone === 'supports')
@@ -1415,15 +1444,22 @@
       if (!sup) {
         return `<div class="slot-cell empty-slot"><span class="slot-cell-label">${t('setSlotLabel', { n: idx + 1 })}</span></div>`;
       }
-      const canAct = canControl && !sup.hidden && activatableSupportIds.has(sup.uid);
-      // STRICT PRIVACY: Pure face-down card back fills entire slot; hover reveals ONLY to owner.
+      const canAct = canOpenSetNow && !sup.hidden && activatableSupportIds.has(sup.uid);
+      // STRICT PRIVACY & VISUAL RULE:
+      // Yellow intervention vibration appears ONLY during an active intervention window (s.chain)
+      // on the local controllable player's own face-down cards — NEVER on opponent's playmat and NEVER on normal Main Phase!
+      const showInterventionPulse =
+        Boolean(s.chain) &&
+        canAct &&
+        !appState.pendingSupportTarget &&
+        (appState.mode === 'SANDBOX_2P' || !isTop);
       return `
         <div class="slot-cell filled-slot" data-support-uid="${sup.uid}" data-owner="${player.idx}">
           <div class="slot-card-frame">
             ${NCG.renderCardHtml(sup.def || { id: 'HIDDEN' }, {
               compact: true,
               faceDown: true,
-              selectable: canAct,
+              canIntervene: showInterventionPulse,
               badgeText: '',
             })}
           </div>
@@ -1621,6 +1657,7 @@
       const supNm = NCG.getUiLang() === 'en' ? appState.pendingSupportTarget.def.support.name : appState.pendingSupportTarget.def.support.nameZh;
       hintText = t('hintSupportTarget', { name: supNm });
     } else if (s.pendingPrompt) hintText = s.pendingPrompt.title;
+    else if (s.pendingChainResume) hintText = t('hintChainResolving');
     else if (s.chain) hintText = t('hintChainWait', { n: s.chain.links.length, name: playerLabel(s.players[s.chain.priorityPlayer]) });
     else if (s.players[s.activePlayer].turnsTaken === 1 && s.phase === NCG.PHASES.MAIN) {
       hintText = t('hintTurn1NoAtk');
@@ -1633,6 +1670,7 @@
     const canEndTurn =
       s.phase === NCG.PHASES.MAIN &&
       !s.chain &&
+      !s.pendingChainResume &&
       !s.battle &&
       !s.pendingPrompt &&
       canPlayerControl(s.activePlayer);
@@ -1658,11 +1696,42 @@
       const pr = s.pendingPrompt;
       dockSpecialHtml = `
         <div class="dock-confirm-box">
-          <div class="dock-confirm-title">💧 ${pr.title}</div>
+          <div class="dock-confirm-title">${pr.title}</div>
           <div class="dock-confirm-sub">${t('scrySub', { name: cardName(pr.topCard.def) })}</div>
           <div class="dock-confirm-btns">
             <button class="btn btn-primary" id="dock-scry-top">${t('scryTopBtn')}</button>
             <button class="btn" id="dock-scry-bottom">${t('scryBottomBtn')}</button>
+          </div>
+        </div>
+      `;
+    } else if (s.pendingChainResume && !s.pendingPrompt && s.pendingChainResume.nextIndex >= 0) {
+      const res = s.pendingChainResume;
+      const nextLink = res.links[res.nextIndex];
+      const nextJutsu =
+        NCG.getUiLang() === 'en' ? nextLink.cardInst.def.support.name : nextLink.cardInst.def.support.nameZh;
+      const reversedStackHtml = [...res.links]
+        .reverse()
+        .map((l) => {
+          const isNext = l.linkNo === nextLink.linkNo;
+          const isDone = Boolean(l.resolved);
+          const jName = NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh;
+          const statusTag = l.negated
+            ? ` (${t('chainTagNegated')})`
+            : isDone
+            ? ` (${t('chainTagDone')})`
+            : isNext
+            ? ` [${t('chainTagNext')}]`
+            : '';
+          return `<div class="dock-chain-item ${isNext ? 'is-next' : isDone ? 'is-done' : ''}">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${jName}】${statusTag}</div>`;
+        })
+        .join('');
+      dockSpecialHtml = `
+        <div class="dock-confirm-box is-chain">
+          <div class="dock-confirm-title">${t('chainResolveTitle')}</div>
+          <div class="dock-confirm-sub">${t('chainResolveSub', { n: nextLink.linkNo, card: cardName(nextLink.cardInst.def), jutsu: nextJutsu })}</div>
+          <div class="dock-chain-list">${reversedStackHtml}</div>
+          <div class="dock-confirm-btns">
+            <button class="btn btn-primary" id="dock-chain-step">${t('chainResolveStepBtn', { n: nextLink.linkNo })}</button>
           </div>
         </div>
       `;
@@ -1687,24 +1756,17 @@
       const stackSummary =
         s.chain.links.length > 0
           ? `<div class="dock-chain-list">${s.chain.links
-              .map((l) => `<div>C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
+              .map((l) => `<div class="dock-chain-item">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
               .join('')}</div>`
           : '';
+      // Do NOT list all playable supports as buttons here — player clicks glowing cards directly!
       dockSpecialHtml = `
         <div class="dock-confirm-box is-chain">
           <div class="dock-confirm-title">${triggerTitle}</div>
           <div class="dock-confirm-sub">${t('chainResponder', { name: playerLabel(s.players[pi]), c: engine.getActiveChakraCount(pi) })}${valid.length === 0 ? t('chainNoSupports') : ''}</div>
+          ${valid.length > 0 ? `<div class="dock-confirm-sub">${t('chainInterveneGuide')}</div>` : ''}
           ${stackSummary}
           <div class="dock-confirm-btns">
-            ${valid
-              .map(
-                (sup) =>
-                  `<button class="btn btn-primary" data-dock-chain-sup="${sup.uid}">${t('chainActivateBtn', {
-                    name: NCG.getUiLang() === 'en' ? sup.def.support.name : sup.def.support.nameZh,
-                    c: sup.def.support.cost,
-                  })}</button>`
-              )
-              .join('')}
             <button class="btn btn-dark" id="dock-chain-pass">${passBtnLabel}</button>
           </div>
         </div>
@@ -1743,15 +1805,11 @@
     const scryBotBtn = document.getElementById('dock-scry-bottom');
     if (scryBotBtn) scryBotBtn.addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: s.pendingPrompt.playerIdx, answer: 'BOTTOM' }));
 
-    strip.querySelectorAll('[data-dock-chain-sup]').forEach((btn) => {
-      const pi = s.chain.priorityPlayer;
-      const valid = engine.getActivatableSupports(pi, s.chain.trigger);
-      const sup = valid.find((x) => x.uid === btn.dataset.dockChainSup);
-      if (sup) {
-        bindCardHover(btn, sup.def);
-        btn.addEventListener('click', () => triggerSupportActivationFlow(pi, sup));
-      }
-    });
+    const dockStepBtn = document.getElementById('dock-chain-step');
+    if (dockStepBtn && s.pendingChainResume) {
+      dockStepBtn.addEventListener('click', () => dispatchAction('STEP_CHAIN_RESOLVE', {}));
+    }
+
     const dockPassBtn = document.getElementById('dock-chain-pass');
     if (dockPassBtn && s.chain) {
       dockPassBtn.addEventListener('click', () => dispatchAction('PASS_CHAIN', { playerIdx: s.chain.priorityPlayer }));
@@ -1965,6 +2023,12 @@
 
   function handleSupportSlotClick(ownerIdx, supportUid) {
     const s = engine.state;
+    if (s.pendingPrompt || s.pendingChainResume) return;
+    if (s.chain) {
+      if (s.chain.priorityPlayer !== ownerIdx) return;
+    } else {
+      if (s.activePlayer !== ownerIdx || s.phase !== NCG.PHASES.MAIN || s.battle) return;
+    }
     const context = s.battle ? 'ATTACK' : s.phase === NCG.PHASES.LAST_CHANCE ? 'LAST_CHANCE' : 'MAIN';
     const valid = engine.getActivatableSupports(ownerIdx, context);
     const sup = valid.find((x) => x.uid === supportUid);
