@@ -45,14 +45,20 @@
     const isAttackLocked = Boolean(unitState && (unitState.cannotAttackThisTurn || unitState.cannotAttackNextTurn));
     const lang = cardLang || def.cardLang || 'jp';
     const imgSrc = `assets/cards/${lang}/${def.id}.webp`;
-    const displayName = lang === 'en' ? def.name : def.nameJa || def.nameZh;
+    const t = typeof NCG.t === 'function' ? NCG.t : (k) => k;
+    const displayName =
+      typeof NCG.getCardDisplayName === 'function'
+        ? NCG.getCardDisplayName(def)
+        : lang === 'en'
+        ? def.name
+        : def.nameJa || def.nameZh;
 
     // Keep top printed numbers (DMG / POW / HP) 100% unobstructed;
     // show crisp status markers at bottom edge (and unmistakable lock emblem if attack-locked).
     const liveStats = [];
     if (badgeText) liveStats.push(`<span class="card-stat-pill">${badgeText}</span>`);
-    if (unitState && unitState.supportImmuneThisTurn) liveStats.push(`<span class="card-stat-pill stat-buff">🛡免疫</span>`);
-    if (unitState && unitState.effectsNegated) liveStats.push(`<span class="card-stat-pill">無效</span>`);
+    if (unitState && unitState.supportImmuneThisTurn) liveStats.push(`<span class="card-stat-pill stat-buff">${t('badgeImmune')}</span>`);
+    if (unitState && unitState.effectsNegated) liveStats.push(`<span class="card-stat-pill">${t('badgeNegated')}</span>`);
 
     if (unitState && isLeader) {
       liveStats.push(`<span class="card-stat-pill stat-life">♥${life}</span>`);
@@ -71,7 +77,7 @@
     }
 
     const lockOverlayHtml = isAttackLocked
-      ? `<div class="attack-lock-badge" title="${unitState.cannotAttackThisTurn ? '本回合無法攻擊' : '下回合無法攻擊'}">🔒 禁攻</div>`
+      ? `<div class="attack-lock-badge">${t('badgeLock')}</div>`
       : '';
 
     const targetOverlayHtml =

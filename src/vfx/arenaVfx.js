@@ -68,7 +68,8 @@
 
     const layer = getLayer();
     const n = Math.min(5, Math.max(1, count || 1));
-    spawnFloatText(from.x, from.y - 16, `+${n} 抽牌`, 'float-draw');
+    const drawLabel = typeof NCG.t === 'function' ? NCG.t('animDraw', { n }) : `+${n} 抽牌`;
+    spawnFloatText(from.x, from.y - 16, drawLabel, 'float-draw');
 
     for (let i = 0; i < n; i++) {
       setTimeout(() => {
@@ -93,7 +94,13 @@
       const pos = centerOf(unitEl);
       if (pos) {
         spawnRing(pos.x, pos.y, isEx ? 'ring-ex' : 'ring-gold');
-        spawnFloatText(pos.x, pos.y - 24, isEx ? 'EX 降臨！' : '登場！', isEx ? 'float-ex' : 'float-summon');
+        const label =
+          typeof NCG.t === 'function'
+            ? NCG.t(isEx ? 'animExSummon' : 'animSummon')
+            : isEx
+            ? 'EX 降臨！'
+            : '登場！';
+        spawnFloatText(pos.x, pos.y - 24, label, isEx ? 'float-ex' : 'float-summon');
       }
     }
   }

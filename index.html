@@ -12,28 +12,34 @@
     <div class="topbar-left">
       <div class="brand" id="brand-home">
         <span class="brand-seal">忍</span>
-        <h1>火影卡牌模擬器</h1>
+        <h1 id="brand-title">火影卡牌模擬器</h1>
       </div>
 
       <nav class="nav-tabs">
-        <button class="tab-btn active" data-tab="hub">首頁大廳</button>
-        <button class="tab-btn" data-tab="arena">對戰桌面</button>
-        <button class="tab-btn" data-tab="solo">自我對戰</button>
-        <button class="tab-btn" data-tab="gallery">卡牌圖鑑</button>
-        <button class="tab-btn" data-tab="deckbuilder">組牌組</button>
-        <button class="tab-btn" data-tab="rules">規則說明</button>
+        <button class="tab-btn active" data-tab="hub" data-i18n="navHub">首頁大廳</button>
+        <button class="tab-btn" data-tab="arena" data-i18n="navArena">對戰桌面</button>
+        <button class="tab-btn" data-tab="solo" data-i18n="navSolo">自我對戰</button>
+        <button class="tab-btn" data-tab="gallery" data-i18n="navGallery">卡牌圖鑑</button>
+        <button class="tab-btn" data-tab="deckbuilder" data-i18n="navDeckBuilder">組牌組</button>
+        <button class="tab-btn" data-tab="rules" data-i18n="navRules">規則說明</button>
       </nav>
     </div>
 
     <div class="topbar-controls">
-      <div class="segmented" title="切換官方卡圖版本（英文版 / 日文版）">
-        <button class="seg-btn active" data-lang="en">英文版 EN</button>
-        <button class="seg-btn" data-lang="jp">日文版 JP</button>
+      <select id="ui-lang-select" class="select-ctrl" title="切換網頁顯示語言">
+        <option value="zh">繁體中文</option>
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+      </select>
+
+      <div class="segmented" id="card-art-toggle" title="切換官方卡圖版本（英文版 / 日文版）">
+        <button class="seg-btn active" data-lang="en" data-i18n="cardArtEn">英文卡圖 EN</button>
+        <button class="seg-btn" data-lang="jp" data-i18n="cardArtJp">日文卡圖 JP</button>
       </div>
 
       <select id="ruleset-select" class="select-ctrl" title="切換規則版本">
-        <option value="JUMP_FESTA_2027">JF 2027 最新規則</option>
-        <option value="GEN_CON_2026">Gen Con 2026 經典</option>
+        <option value="JUMP_FESTA_2027" data-i18n="rulesetJF27">JF 2027 最新規則</option>
+        <option value="GEN_CON_2026" data-i18n="rulesetGC26">Gen Con 2026 經典</option>
       </select>
     </div>
   </header>
@@ -82,6 +88,7 @@
   <div id="modal-root"></div>
 
   <script src="src/engine/constants.js"></script>
+  <script src="src/data/i18n.js"></script>
   <script src="src/data/cards.js"></script>
   <script src="src/effects/cardEffects.js"></script>
   <script src="src/engine/gameEngine.js"></script>
