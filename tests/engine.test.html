@@ -223,11 +223,13 @@
 
       const restedTarget = placeChar(e, 1, 'N-014', { rested: true }); // 11 HP
       e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: minato.uid, targetKind: 'CHARACTER', targetUid: restedTarget.uid });
+      passChainToResolve(e);
       assert(e.state.players[1].characters.length === 0, '16 POW K.O.s 11 HP Sasuke EX');
 
       // Test non-lethal damage heals at end of turn
       const tank = placeChar(e, 1, 'N-022', { rested: true }); // 10 HP
       e.declareAttack(0, { attackerKind: 'LEADER', attackerUid: 'LEADER_0', targetKind: 'CHARACTER', targetUid: tank.uid });
+      passChainToResolve(e);
       assert(tank.damage === 3, 'Leader dealt 3 POW damage to Manda');
       e.requestEndTurn();
       assert(tank.damage === 0, 'Surviving character damage healed at End Phase');
@@ -415,7 +417,7 @@
 
     // 17. Deep Rule Edge Cases: Attacker Quick Support Window, Last Chance Scry Pause, Sasuke 1-Card Deck Safe Resolution
     test('17. 深度規則邊界驗證：攻擊方快攻介入窗口、水月 Last Chance 占卜暫停結算、佐助最後 1 張牌不誤判敗北', () => {
-      // A. Attacker activates Quick Choji during Attack when Defender has 0 set supports!
+      // A. Always-open Attack Intervention Window (Defender priority even with 0 supports -> passes to Attacker -> Attacker activates Quick Choji!)
       const e1 = createEngine('JUMP_FESTA_2027');
       e1.state.players[0].hand = [];
       e1.state.players[1].hand = [];
@@ -424,7 +426,9 @@
       const oppTarget = placeChar(e1, 1, 'N-014', { rested: true, summonedThisTurn: false }); // 11 HP
       const chojiHand = giveHandCard(e1, 0, 'N-002');
       e1.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: ino.uid, targetKind: 'CHARACTER', targetUid: oppTarget.uid });
-      assert(e1.state.chain && e1.state.chain.priorityPlayer === 0, 'Attacker gets Quick Support priority even when Defender has 0 supports');
+      assert(e1.state.chain && e1.state.chain.priorityPlayer === 1, 'Attack ALWAYS opens intervention window for Defender first even with 0 supports');
+      e1.passChainPriority(1);
+      assert(e1.state.chain && e1.state.chain.priorityPlayer === 0, 'After Defender passes, Attacker receives intervention priority');
       assert(e1.activateSupport(0, chojiHand.uid, { targetUid: ino.uid }), 'Attacker activates Quick Choji during own attack');
       passChainToResolve(e1);
       assert(e1.state.players[1].characters.length === 0, 'Ino doubled to 14 POW cleanly K.O.s 11 HP Sasuke EX!');

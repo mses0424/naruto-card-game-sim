@@ -15,6 +15,7 @@
       hasRush = false,
       selectable = false,
       selected = false,
+      targetLabel = '',
       clickableAttack = false,
       faceDown = false,
       badgeText = '',
@@ -27,7 +28,7 @@
         <div class="ncg-card ncg-card-facedown ${compact ? 'compact' : ''} ${selectable ? 'selectable' : ''}">
           <div class="card-img-frame">
             <img class="card-official-img" src="assets/cards/card_back_main.jpg" alt="NARUTO CARD BACK" />
-            ${badgeText ? `<div class="card-tags-overlay"><span class="card-tag tag-neutral">${badgeText}</span></div>` : ''}
+            ${badgeText ? `<div class="card-live-overlay"><span class="card-stat-pill">${badgeText}</span></div>` : ''}
           </div>
         </div>
       `;
@@ -41,16 +42,16 @@
     const dmg = effectiveDmg !== null ? effectiveDmg : baseDmg;
     const life = unitState && isLeader ? unitState.life : def.stats && def.stats.life;
     const restedClass = unitState && unitState.rested ? 'is-rested' : '';
+    const isAttackLocked = Boolean(unitState && (unitState.cannotAttackThisTurn || unitState.cannotAttackNextTurn));
     const lang = cardLang || def.cardLang || 'jp';
     const imgSrc = `assets/cards/${lang}/${def.id}.webp`;
     const displayName = lang === 'en' ? def.name : def.nameJa || def.nameZh;
 
     // Keep top printed numbers (DMG / POW / HP) 100% unobstructed;
-    // never show "召喚醉" over card artwork. Show only compact bottom-corner badges when needed.
+    // show crisp status markers at bottom edge (and unmistakable lock emblem if attack-locked).
     const liveStats = [];
     if (badgeText) liveStats.push(`<span class="card-stat-pill">${badgeText}</span>`);
-    if (unitState && unitState.cannotAttackThisTurn) liveStats.push(`<span class="card-stat-pill stat-dmg">封鎖</span>`);
-    if (unitState && unitState.supportImmuneThisTurn) liveStats.push(`<span class="card-stat-pill stat-buff">免疫</span>`);
+    if (unitState && unitState.supportImmuneThisTurn) liveStats.push(`<span class="card-stat-pill stat-buff">🛡免疫</span>`);
     if (unitState && unitState.effectsNegated) liveStats.push(`<span class="card-stat-pill">無效</span>`);
 
     if (unitState && isLeader) {
@@ -69,10 +70,21 @@
       }
     }
 
+    const lockOverlayHtml = isAttackLocked
+      ? `<div class="attack-lock-badge" title="${unitState.cannotAttackThisTurn ? '本回合無法攻擊' : '下回合無法攻擊'}">🔒 禁攻</div>`
+      : '';
+
+    const targetOverlayHtml =
+      targetLabel && (selectable || selected)
+        ? `<div class="target-call-badge ${selected ? 'is-picked-badge' : ''}">${targetLabel}</div>`
+        : '';
+
     return `
-      <div class="ncg-card ${compact ? 'compact' : ''} ${restedClass} ${selectable ? 'selectable' : ''} ${selected ? 'selected' : ''} ${clickableAttack ? 'can-attack' : ''}">
+      <div class="ncg-card ${compact ? 'compact' : ''} ${restedClass} ${isAttackLocked ? 'is-attack-locked' : ''} ${selectable ? 'selectable' : ''} ${selected ? 'selected' : ''} ${clickableAttack ? 'can-attack' : ''}">
         <div class="card-img-frame">
           <img class="card-official-img" src="${imgSrc}" alt="${def.id} ${def.nameZh}" loading="lazy" />
+          ${lockOverlayHtml}
+          ${targetOverlayHtml}
           ${liveStats.length ? `<div class="card-live-overlay">${liveStats.join('')}</div>` : ''}
         </div>
         ${

@@ -993,6 +993,20 @@
     renderLeftChat();
     renderLeftPlayerHand(activeHandIdx);
 
+    const arenaRoot = document.getElementById('arena-root');
+    if (arenaRoot) {
+      const isTargeting = Boolean(
+        appState.selectedAttacker ||
+        appState.pendingLeaderTarget ||
+        appState.pendingExSummon ||
+        appState.pendingSupportTarget ||
+        (s.pendingPrompt &&
+          canPlayerControl(s.pendingPrompt.playerIdx) &&
+          (s.pendingPrompt.type === 'CHOOSE_TARGET_UNIT' || s.pendingPrompt.type === 'CHOOSE_TARGET_LEADER_OR_UNIT'))
+      );
+      arenaRoot.classList.toggle('is-targeting-mode', isTargeting);
+    }
+
     renderPlaymat('opponent-half', s.players[topIdx], true);
     renderCenterStrip();
     renderPlaymat('player-half', s.players[bottomIdx], false);
@@ -1292,25 +1306,43 @@
 
               let isSelectable = false;
               let isSelected = isSelectedAtk;
-              if (appState.selectedAttacker && appState.selectedAttacker.playerIdx !== player.idx && unit.rested) isSelectable = true;
-              if (appState.pendingLeaderTarget) isSelectable = true;
+              let targetLabel = '';
+              if (appState.selectedAttacker && appState.selectedAttacker.playerIdx !== player.idx && unit.rested) {
+                isSelectable = true;
+                targetLabel = '⚔️ 攻擊目標';
+              }
+              if (appState.pendingLeaderTarget) {
+                isSelectable = true;
+                targetLabel = '🎯 +3 POW';
+              }
               if (appState.pendingExSummon && player.idx === appState.pendingExSummon.playerIdx) {
                 isSelectable = true;
-                if (appState.pendingExSummon.selectedUids.includes(unit.uid)) isSelected = true;
+                if (appState.pendingExSummon.selectedUids.includes(unit.uid)) {
+                  isSelected = true;
+                  targetLabel = '✓ 已選獻祭';
+                } else {
+                  targetLabel = '🎯 選為獻祭';
+                }
               }
               if (appState.pendingSupportTarget) {
                 const mode = appState.pendingSupportTarget.mode;
                 if (mode === 'ONE_CHAR' || (mode === 'ONE_NON_EX' && unit.def.type === 'CHARACTER') || (mode === 'TWO_RESTED' && unit.rested)) {
                   isSelectable = true;
+                  targetLabel = '🎯 選擇目標';
                 }
-                if (appState.pendingSupportTarget.selectedUids.includes(unit.uid)) isSelected = true;
+                if (appState.pendingSupportTarget.selectedUids.includes(unit.uid)) {
+                  isSelected = true;
+                  targetLabel = '✓ 已選擇';
+                }
               }
               if (
                 s.pendingPrompt &&
+                canPlayerControl(s.pendingPrompt.playerIdx) &&
                 (s.pendingPrompt.type === 'CHOOSE_TARGET_UNIT' || s.pendingPrompt.type === 'CHOOSE_TARGET_LEADER_OR_UNIT') &&
                 s.pendingPrompt.validUids.includes(unit.uid)
               ) {
                 isSelectable = true;
+                targetLabel = '🎯 選擇目標';
               }
               const canInoSkill = canControl && engine.canActivateCharacterAbility(player.idx, unit.uid);
 
@@ -1326,6 +1358,7 @@
                     clickableAttack: canAtk && !appState.selectedAttacker,
                     selectable: isSelectable,
                     selected: isSelected,
+                    targetLabel,
                   })}
                   ${
                     canInoSkill
@@ -1382,11 +1415,15 @@
       appState.selectedAttacker &&
       appState.selectedAttacker.kind === 'LEADER' &&
       appState.selectedAttacker.playerIdx === player.idx;
-    const isLeaderValidTarget =
-      (appState.selectedAttacker && appState.selectedAttacker.playerIdx !== player.idx) ||
-      (s.pendingPrompt &&
+    const isLeaderAtkTarget = Boolean(appState.selectedAttacker && appState.selectedAttacker.playerIdx !== player.idx);
+    const isLeaderPromptTarget = Boolean(
+      s.pendingPrompt &&
+        canPlayerControl(s.pendingPrompt.playerIdx) &&
         s.pendingPrompt.type === 'CHOOSE_TARGET_LEADER_OR_UNIT' &&
-        s.pendingPrompt.validUids.includes(player.leader.uid));
+        s.pendingPrompt.validUids.includes(player.leader.uid)
+    );
+    const isLeaderValidTarget = isLeaderAtkTarget || isLeaderPromptTarget;
+    const leaderTargetLabel = isLeaderAtkTarget ? '⚔️ 攻擊領袖' : isLeaderPromptTarget ? '🎯 選擇目標' : '';
     const canLeaderSkill = canControl && engine.canActivateLeaderAbility(player.idx);
     const canRecover = canControl && engine.canLeaderRecover(player.idx);
 
@@ -1400,6 +1437,7 @@
             clickableAttack: canLeaderAtk && !appState.selectedAttacker,
             selectable: isLeaderValidTarget,
             selected: isLeaderSelectedAtk,
+            targetLabel: leaderTargetLabel,
           })}
         </div>
         ${
@@ -1606,16 +1644,25 @@
         </div>
       `;
     }
-    // 2. Support Chain / Cut-In Confirmation right in Bottom-Right Dock!
+    // 2. Support Chain / Attack Cut-In Confirmation right in Bottom-Right Dock!
     else if (s.chain && canPlayerControl(s.chain.priorityPlayer) && !appState.pendingSupportTarget) {
       const pi = s.chain.priorityPlayer;
       const valid = engine.getActivatableSupports(pi, s.chain.trigger);
-      const triggerTitle =
+      const isAtkDef = s.chain.trigger === 'ATTACK' && s.battle && s.battle.defenderPlayer === pi;
+      const isAtkOff = s.chain.trigger === 'ATTACK' && s.battle && s.battle.attackerPlayer === pi;
+      const triggerTitle = isAtkDef
+        ? '🛡️ 攻擊介入環節（防守方）'
+        : isAtkOff
+        ? '⚔️ 攻擊介入環節（攻擊方）'
+        : s.chain.trigger === 'LAST_CHANCE'
+        ? '⏳ 最終反擊窗口（Last Chance）'
+        : '⛓️ 支援連鎖：是否追加介入？';
+      const passBtnLabel =
         s.chain.trigger === 'ATTACK'
-          ? '⚡ 攻擊支援介入：是否發動支援？'
-          : s.chain.trigger === 'LAST_CHANCE'
-          ? '⏳ 最終反擊窗口：是否發動快攻？'
-          : '⛓️ 支援連鎖：是否追加介入？';
+          ? s.chain.passedCount >= 1
+            ? '停止介入 / 結算傷害'
+            : '不介入（換對方確認）'
+          : '停止介入 / 結算連鎖';
       const stackSummary =
         s.chain.links.length > 0
           ? `<div class="dock-chain-list">${s.chain.links
@@ -1625,16 +1672,16 @@
       dockSpecialHtml = `
         <div class="dock-confirm-box is-chain">
           <div class="dock-confirm-title">${triggerTitle}</div>
-          <div class="dock-confirm-sub">回應方：<strong>${engine.pName(pi)}</strong>（查克拉 ${engine.getActiveChakraCount(pi)}）</div>
+          <div class="dock-confirm-sub">回應方：<strong>${engine.pName(pi)}</strong>（可用查克拉 ${engine.getActiveChakraCount(pi)}）${valid.length === 0 ? ' · 目前無可發動支援' : ''}</div>
           ${stackSummary}
           <div class="dock-confirm-btns">
             ${valid
               .map(
                 (sup) =>
-                  `<button class="btn btn-primary" data-dock-chain-sup="${sup.uid}">發動：${sup.def.support.nameZh} (${sup.def.support.cost}查)</button>`
+                  `<button class="btn btn-primary" data-dock-chain-sup="${sup.uid}">介入：${sup.def.support.nameZh} (${sup.def.support.cost}查)</button>`
               )
               .join('')}
-            <button class="btn btn-dark" id="dock-chain-pass">不發動 / 結算</button>
+            <button class="btn btn-dark" id="dock-chain-pass">${passBtnLabel}</button>
           </div>
         </div>
       `;

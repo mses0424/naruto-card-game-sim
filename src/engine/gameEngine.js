@@ -819,10 +819,12 @@
         this.resolveChain();
       } else {
         chain.priorityPlayer = 1 - playerIdx;
-        // If next player has no legal responses, auto-pass for them!
-        const nextValid = this.getActivatableSupports(chain.priorityPlayer, chain.trigger);
-        if (nextValid.length === 0) {
-          this.resolveChain();
+        // For ATTACK trigger, ALWAYS give both Defender & Attacker an explicit intervention step (even with 0 supports, for bluffing & clear pacing)!
+        if (chain.trigger !== 'ATTACK') {
+          const nextValid = this.getActivatableSupports(chain.priorityPlayer, chain.trigger);
+          if (nextValid.length === 0) {
+            this.resolveChain();
+          }
         }
       }
       this.notify();
@@ -832,10 +834,11 @@
     advanceChainPriorityIfEmpty() {
       const chain = this.state.chain;
       if (!chain) return;
+      // In ATTACK intervention window, always let the responding player explicitly choose to intervene or pass!
+      if (chain.trigger === 'ATTACK') return;
       const nextP = chain.priorityPlayer;
       const nextValid = this.getActivatableSupports(nextP, chain.trigger);
       if (nextValid.length === 0) {
-        // Opponent cannot respond; check if activator themselves can chain further
         const otherP = 1 - nextP;
         const otherValid = this.getActivatableSupports(otherP, chain.trigger);
         if (otherValid.length === 0) {
@@ -970,28 +973,14 @@
         }
       }
 
-      // Open Support Cut-In Window during Attack (Defender priority first; if Defender has none, Attacker may still activate [Quick] Supports!)
-      const defSupports = this.getActivatableSupports(oppIdx, 'ATTACK');
-      const atkSupports = this.getActivatableSupports(attackerPlayerIdx, 'ATTACK');
-      if (defSupports.length > 0) {
-        this.state.chain = {
-          trigger: 'ATTACK',
-          links: [],
-          priorityPlayer: oppIdx,
-          passedCount: 0,
-        };
-        this.log(`🛡️ 進入【支援反擊窗口】：${this.pName(oppIdx)} 優先決定是否發動蓋放的支援忍術！`);
-      } else if (atkSupports.length > 0) {
-        this.state.chain = {
-          trigger: 'ATTACK',
-          links: [],
-          priorityPlayer: attackerPlayerIdx,
-          passedCount: 1,
-        };
-        this.log(`⚡ 進入【攻擊支援窗口】：防守方無可發動支援，${this.pName(attackerPlayerIdx)} 可發動【快攻 (Quick)】支援！`);
-      } else {
-        this.resolveBattleDamage();
-      }
+      // ALWAYS open the Attack Support Intervention Window (even with 0 supports, so Defender & Attacker always confirm intervention / bluff cleanly!)
+      this.state.chain = {
+        trigger: 'ATTACK',
+        links: [],
+        priorityPlayer: oppIdx,
+        passedCount: 0,
+      };
+      this.log(`🛡️ 進入【攻擊介入環節】：由 ${this.pName(oppIdx)} 優先選擇是否介入支援或停止介入！`);
       this.notify();
       return true;
     }
