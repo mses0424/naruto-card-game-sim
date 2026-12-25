@@ -105,11 +105,19 @@
     }
   }
 
+  function tr(key, vars, fallback) {
+    if (typeof NCG.t === 'function') return NCG.t(key, vars);
+    return fallback;
+  }
+
   function animateLifeChange(event) {
     const leaderEl = document.querySelector(`[data-leader-owner="${event.playerIdx}"]`);
     const chipEl = document.querySelector(`[data-life-chip="${event.playerIdx}"]`);
     const isDmg = event.delta < 0;
-    const label = isDmg ? `${event.delta} LIFE` : `+${event.delta} LIFE`;
+    const amt = Math.abs(event.delta);
+    const label = isDmg
+      ? tr('animLifeDmg', { n: amt }, `-${amt} LIFE`)
+      : tr('animLifeHeal', { n: amt }, `+${amt} LIFE`);
 
     if (leaderEl) {
       pulseClass(leaderEl, isDmg ? 'anim-hit-shake' : 'anim-heal-glow', 580);
@@ -137,7 +145,7 @@
       pulseClass(atkEl, isTopAttacker ? 'anim-lunge-down' : 'anim-lunge-up', 420);
     }
 
-    // 2. If hitting a Character, shake target & show floating -POW HP!
+    // 2. If hitting a Character, shake target & show localized floating damage!
     if (event.targetKind === 'CHARACTER' && event.targetUid) {
       const tgtEl = document.querySelector(`[data-unit-uid="${event.targetUid}"]`);
       if (tgtEl) {
@@ -145,7 +153,7 @@
         const pos = centerOf(tgtEl);
         if (pos) {
           spawnRing(pos.x, pos.y, 'ring-hit');
-          spawnFloatText(pos.x, pos.y - 16, event.text || `-${event.amount} HP`, 'float-dmg');
+          spawnFloatText(pos.x, pos.y - 16, tr('animHpDmg', { n: event.amount }, `-${event.amount} DMG`), 'float-dmg');
         }
       }
     }
@@ -158,9 +166,19 @@
       const pos = centerOf(trashEl);
       if (pos) {
         spawnRing(pos.x, pos.y, 'ring-hit');
-        spawnFloatText(pos.x, pos.y - 18, 'K.O.!', 'float-ko');
+        spawnFloatText(pos.x, pos.y - 18, tr('animKo', null, 'K.O.!'), 'float-ko');
       }
     }
+  }
+
+  function animateLocalizedEffect(event, key, cls = 'float-summon', fallback = '') {
+    const el =
+      (event.targetUid && document.querySelector(`[data-unit-uid="${event.targetUid}"]`)) ||
+      document.querySelector(`[data-leader-owner="${event.playerIdx}"]`);
+    const pos = centerOf(el);
+    if (!pos) return;
+    spawnRing(pos.x, pos.y, cls === 'float-dmg' ? 'ring-hit' : 'ring-gold');
+    spawnFloatText(pos.x, pos.y - 20, tr(key, null, fallback), cls);
   }
 
   NCG.playBattleAnim = function playBattleAnim(event, { activeHandIdx = 0, topIdx = 1 } = {}) {
@@ -184,6 +202,26 @@
           break;
         case 'KO_BURST':
           animateKo(event);
+          break;
+        case 'CHAKRA_RECOVERY':
+          animateLocalizedEffect(event, 'animRecover', 'float-heal', 'CHAKRA Restored!');
+          break;
+        case 'CHAKRA_BUFF':
+        case 'EXPANSION_JUTSU':
+          animateLocalizedEffect(event, 'animBuffPow', 'float-summon', 'POW Up!');
+          break;
+        case 'SHARINGAN_LOCK':
+          animateLocalizedEffect(event, 'animLock', 'float-dmg', 'Attack Locked!');
+          break;
+        case 'LIGHTNING_BLADE':
+        case 'KOTO_AMATSUKAMI':
+          animateLocalizedEffect(event, 'animNegate', 'float-ex', 'Negated!');
+          break;
+        case 'SHADOW_POSSESSION':
+          animateLocalizedEffect(event, 'animCancelAtk', 'float-draw', 'Attack Interrupted!');
+          break;
+        case 'SAKURA_IMPACT':
+          animateLocalizedEffect(event, 'animBounce', 'float-draw', 'Returned to Hand!');
           break;
       }
     });

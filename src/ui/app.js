@@ -144,6 +144,19 @@
     engine = new NCG.NarutoGameEngine({
       stepByStepChain: true,
       onStateChange: (state) => {
+        const curActor = state
+          ? state.pendingPrompt
+            ? state.pendingPrompt.playerIdx
+            : state.chain
+            ? state.chain.priorityPlayer
+            : state.activePlayer
+          : 0;
+        if (appState.lastActingPlayer !== curActor) {
+          appState.lastActingPlayer = curActor;
+          appState.hoveredCard = null;
+          appState.pinnedCard = null;
+          appState.selectedHandUid = null;
+        }
         if (net && net.role === 'HOST' && net.connected) {
           net.broadcastState(state);
         }
@@ -532,6 +545,24 @@
     if (appState.mode === 'SANDBOX_2P') return true;
     if (appState.mode === 'ONLINE_PVP') return net && net.getLocalPlayerIdx() === playerIdx;
     return playerIdx === 0;
+  }
+
+  function getCurrentActingPlayer() {
+    const s = engine && engine.state;
+    if (!s) return 0;
+    if (s.pendingPrompt) return s.pendingPrompt.playerIdx;
+    if (s.chain) return s.chain.priorityPlayer;
+    return s.activePlayer;
+  }
+
+  // Strict Hidden-Zone Privacy:
+  // - ONLINE_PVP: only local player sees own face-down set supports.
+  // - VS_AI: only human (player 0) sees own face-down set supports.
+  // - SANDBOX_2P: only the current acting player sees their own face-down set supports (NEVER opponent's!).
+  function canPeekPrivateZone(ownerIdx) {
+    if (appState.mode === 'ONLINE_PVP') return Boolean(net && net.getLocalPlayerIdx() === ownerIdx);
+    if (appState.mode === 'SANDBOX_2P') return getCurrentActingPlayer() === ownerIdx;
+    return ownerIdx === 0;
   }
 
   // Hover Preview helper — Right blank space displays full card ONLY when hovering or pinned
@@ -1448,18 +1479,18 @@
       // STRICT PRIVACY & VISUAL RULE:
       // Yellow intervention vibration appears ONLY during an active intervention window (s.chain)
       // on the local controllable player's own face-down cards — NEVER on opponent's playmat and NEVER on normal Main Phase!
-      const showInterventionPulse =
+      const showInterventionOutline =
         Boolean(s.chain) &&
         canAct &&
         !appState.pendingSupportTarget &&
-        (appState.mode === 'SANDBOX_2P' || !isTop);
+        canPeekPrivateZone(player.idx);
       return `
         <div class="slot-cell filled-slot" data-support-uid="${sup.uid}" data-owner="${player.idx}">
           <div class="slot-card-frame">
             ${NCG.renderCardHtml(sup.def || { id: 'HIDDEN' }, {
               compact: true,
               faceDown: true,
-              canIntervene: showInterventionPulse,
+              canIntervene: showInterventionOutline,
               badgeText: '',
             })}
           </div>
@@ -1618,8 +1649,8 @@
       const uid = node.dataset.supportUid;
       const owner = Number(node.dataset.owner);
       const sup = s.players[owner].supports.find((x) => x.uid === uid);
-      // STRICT PRIVACY: Only the owner (who can control this side and has unredacted def) can peek on hover or activate!
-      if (sup && !sup.hidden && sup.def && canPlayerControl(owner)) {
+      // STRICT PRIVACY: Only the current owner (who can peek this private zone and has unredacted def) can hover-peek or activate!
+      if (sup && !sup.hidden && sup.def && canPeekPrivateZone(owner)) {
         bindCardHover(node, sup.def);
         node.addEventListener('click', () => handleSupportSlotClick(owner, uid));
       }

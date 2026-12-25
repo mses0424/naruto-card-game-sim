@@ -1235,11 +1235,10 @@ body {
   z-index: 5;
 }
 
-/* Yellow Pulsing Vibration: EXCLUSIVELY for local player's activatable Intervention cards (never shown to opponent or on normal summon) */
+/* Static Highlight for local player's eligible Intervention cards (NO yellow vibration/pulse) */
 .ncg-card.can-intervene {
-  border: 2.5px solid #f59e0b;
-  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.52), 0 0 14px rgba(234, 88, 12, 0.58);
-  animation: targetPulseGlow 1.05s ease-in-out infinite;
+  border: 2px solid #d97336;
+  box-shadow: 0 0 0 2px rgba(217, 115, 54, 0.28);
   z-index: 6;
 }
 
@@ -1247,11 +1246,6 @@ body {
   border: 2.5px solid #ea580c;
   box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.55), 0 0 12px rgba(234, 88, 12, 0.45);
   z-index: 7;
-}
-
-@keyframes targetPulseGlow {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45), 0 0 10px rgba(234, 88, 12, 0.45); transform: scale(1); }
-  50%      { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.8), 0 0 18px rgba(234, 88, 12, 0.78); transform: scale(1.03); }
 }
 
 .target-call-badge {

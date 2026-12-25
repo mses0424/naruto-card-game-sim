@@ -209,7 +209,7 @@
       chainGenericTitle: '支援介入（連鎖回應）',
       chainResponder: '回應方：{name}（可用查克拉 {c}）',
       chainNoSupports: ' · 目前無可介入之支援卡',
-      chainInterveneGuide: '請直接點選黃色閃爍的手牌或覆蓋區卡片發動，或按下方不介入。',
+      chainInterveneGuide: '請直接點選可介入的手牌或覆蓋區卡片發動，或按下方不介入。',
       chainActivateBtn: '介入：{name} ({c}查)',
       chainPassNext: '不介入（換對方確認）',
       chainPassResolve: '停止介入 / 開始結算',
@@ -289,6 +289,16 @@
       animDraw: '+{n} 抽牌',
       animSummon: '登場！',
       animExSummon: 'EX 降臨！',
+      animLifeDmg: '-{n} LIFE',
+      animLifeHeal: '+{n} 回復',
+      animHpDmg: '-{n} 傷害',
+      animKo: '擊倒 K.O.！',
+      animRecover: '查克拉全回復！',
+      animBuffPow: 'POW 強化！',
+      animLock: '封鎖攻擊！',
+      animNegate: '無效化！',
+      animCancelAtk: '攻擊中斷！',
+      animBounce: '彈回手牌！',
     },
 
     ja: {
@@ -483,7 +493,7 @@
       chainGenericTitle: 'サポート介入（チェーン応答）',
       chainResponder: '応答プレイヤー：{name}（使用可能チャクラ {c}）',
       chainNoSupports: ' ・ 発動可能なサポートなし',
-      chainInterveneGuide: '黄色く光る手札またはセットカードをクリックして発動、または「介入しない」を選択。',
+      chainInterveneGuide: '介入可能な手札またはセットカードをクリックして発動、または「介入しない」を選択。',
       chainActivateBtn: '発動：{name} ({c})',
       chainPassNext: '介入しない（相手へ確認）',
       chainPassResolve: '介入終了／解決へ',
@@ -559,6 +569,16 @@
       animDraw: '+{n} ドロー',
       animSummon: '登場！',
       animExSummon: 'EX 降臨！',
+      animLifeDmg: '-{n} ライフ',
+      animLifeHeal: '+{n} 回復',
+      animHpDmg: '-{n} ダメージ',
+      animKo: 'K.O.！',
+      animRecover: 'チャクラ全回復！',
+      animBuffPow: 'パワー強化！',
+      animLock: 'アタック不可！',
+      animNegate: '無効化！',
+      animCancelAtk: 'アタック中止！',
+      animBounce: '手札に戻す！',
     },
 
     en: {
@@ -753,7 +773,7 @@
       chainGenericTitle: 'Support Intervention (Chain)',
       chainResponder: 'Priority: {name} (Chakra: {c})',
       chainNoSupports: ' · No activatable supports',
-      chainInterveneGuide: 'Click a glowing card in your hand or set area to intervene, or click Pass below.',
+      chainInterveneGuide: 'Click an eligible card in your hand or set area to intervene, or click Pass below.',
       chainActivateBtn: 'Play: {name} ({c}C)',
       chainPassNext: 'Pass (Opponent Check)',
       chainPassResolve: 'Stop Intervening / Resolve',
@@ -829,6 +849,16 @@
       animDraw: '+{n} Draw',
       animSummon: 'Summon!',
       animExSummon: 'EX Summon!',
+      animLifeDmg: '-{n} LIFE',
+      animLifeHeal: '+{n} LIFE',
+      animHpDmg: '-{n} DMG',
+      animKo: 'K.O.!',
+      animRecover: 'CHAKRA Restored!',
+      animBuffPow: 'POW Up!',
+      animLock: 'Attack Locked!',
+      animNegate: 'Negated!',
+      animCancelAtk: 'Attack Interrupted!',
+      animBounce: 'Returned to Hand!',
     },
   };
 
@@ -1009,7 +1039,7 @@
           <div class="rules-card-head"><h3>模擬器雙桌墊配置與操作提示</h3><span class="rules-card-num">08</span></div>
           <ul>
             <li><strong>桌墊三排順序</strong>：第 1 排「角色區（不限張數）」→ 第 2 排「覆蓋區 ×5、領袖、牌組」→ 第 3 排「查克拉 ×5、登場卡 ×1、廢棄區」。</li>
-            <li><strong>黃色閃爍提示</strong>：僅於「可介入發動支援」時提示自己可介入的手牌／蓋牌（對手完全看不到，普通登場不顯示）。</li>
+            <li><strong>介入操作提示</strong>：進入介入環節時，僅會以靜態邊框提示自己可介入的手牌／蓋牌（無閃爍震動，且對手完全看不到）。</li>
             <li><strong>滑鼠預覽與隱私</strong>：滑鼠移至任意可見卡牌（含自己覆蓋的蓋牌），右側即顯示完整大圖；對手無法偷看你的手牌與蓋牌。</li>
           </ul>
         </div>
@@ -1128,7 +1158,7 @@
           <div class="rules-card-head"><h3>シミュレーター操作と画面配置</h3><span class="rules-card-num">08</span></div>
           <ul>
             <li><strong>3段プレイマット</strong>：1段目「キャラエリア（無制限）」→ 2段目「セット×5・リーダー・デッキ」→ 3段目「チャクラ×5・登場カード・トラッシュ」。</li>
-            <li><strong>黄色パルス発光</strong>：介入発動可能なカードのみ自分に光って通知されます（通常登場時は光らず、相手には一切見えません）。</li>
+            <li><strong>介入操作ガイド</strong>：介入タイミング時は発動可能な自分のカードのみ静かな枠で表示されます（相手には一切見えません）。</li>
             <li><strong>ホバー拡大・秘匿情報</strong>：カードにカーソルを合わせると右側に拡大表示。相手の手札・セットカードは完全秘匿されます。</li>
           </ul>
         </div>
@@ -1247,7 +1277,7 @@
           <div class="rules-card-head"><h3>Simulator Layout & Visual Indicators</h3><span class="rules-card-num">08</span></div>
           <ul>
             <li><strong>3-Row Playmat</strong>: Row 1 Character Area (unlimited) → Row 2 Set Area ×5, Leader, Deck → Row 3 CHAKRA ×5, Summon Card, Trash.</li>
-            <li><strong>Yellow Intervention Glow</strong>: Appears ONLY on your own cards eligible to intervene during an intervention window (never during normal summon, and completely invisible to your opponent).</li>
+            <li><strong>Intervention Highlight</strong>: During an intervention window, eligible cards in your own hand or set area show a calm static outline (no pulsing animation, completely hidden from your opponent).</li>
             <li><strong>Hover Preview & Privacy</strong>: Hover any visible card (including your own face-down sets) to inspect in the right pane; opponent hands and sets remain strictly hidden.</li>
           </ul>
         </div>
@@ -1397,6 +1427,7 @@
     ['快咬我吧！', '早く噛め！', 'Hurry up and bite me!'],
     ['水化之術', '水化の術', 'Water Transformation Jutsu'],
     ['豬鹿蝶陣型', '猪鹿蝶フォーメーション', 'Ino-Shika-Cho Formation'],
+    ['非宇智波一族', 'うちは一族以外', 'not Uchiha Clan'],
     ['宇智波一族', 'うちは一族', 'Uchiha Clan'],
     ['忍界 AI', 'AI', 'AI'],
     ['房主 P1', 'ホストP1', 'Host P1'],
