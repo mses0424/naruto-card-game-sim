@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>火影忍者卡牌模擬器 — NARUTO CARD GAME</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand" id="brand-home">
+        <span class="brand-seal">忍</span>
+        <h1>火影卡牌模擬器</h1>
+      </div>
+
+      <nav class="nav-tabs">
+        <button class="tab-btn active" data-tab="hub">首頁大廳</button>
+        <button class="tab-btn" data-tab="arena">對戰桌面</button>
+        <button class="tab-btn" data-tab="solo">自我對戰</button>
+        <button class="tab-btn" data-tab="gallery">卡牌圖鑑</button>
+        <button class="tab-btn" data-tab="deckbuilder">組牌組</button>
+        <button class="tab-btn" data-tab="rules">規則說明</button>
+      </nav>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="segmented" title="切換官方卡圖版本（日文版 / 英文版）">
+        <button class="seg-btn active" data-lang="jp">日文版 JP</button>
+        <button class="seg-btn" data-lang="en">英文版 EN</button>
+      </div>
+
+      <select id="ruleset-select" class="select-ctrl" title="切換規則版本">
+        <option value="JUMP_FESTA_2027">JF 2027 最新規則</option>
+        <option value="GEN_CON_2026">Gen Con 2026 經典</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- VIEW 1: ORIGINAL WARM LIGHT HUB -->
+  <section id="view-hub" class="view-section active"></section>
+
+  <!-- VIEW 2: 3-COLUMN HORIZONTAL DUEL ARENA
+       Left: Hand + Middle Chat Box | Center: Dual Playmats (Top & Bottom) | Right: Blank Hover Card Showcase -->
+  <main id="view-arena" class="view-section">
+    <div class="arena-3col">
+      <!-- LEFT COLUMN: Opponent Hand / Chat Dialog / Player Hand -->
+      <aside class="left-column">
+        <div id="left-opp-hand" class="left-opp-hand"></div>
+        <div id="left-chat-box" class="left-chat-box"></div>
+        <div id="hand-tray" class="left-player-hand"></div>
+      </aside>
+
+      <!-- CENTER COLUMN: Dual Official Playmats (Top Opponent Mat + Center Bar + Bottom Player Mat) -->
+      <section id="arena-root" class="center-table-col">
+        <div id="opponent-half" class="single-playmat mat-top"></div>
+        <div id="center-strip" class="center-strip"></div>
+        <div id="player-half" class="single-playmat mat-bottom"></div>
+      </section>
+
+      <!-- RIGHT COLUMN: Clean Blank Hover Card Preview Area -->
+      <aside id="right-preview-col" class="right-preview-col">
+        <div id="inspector-content" class="hover-preview-stage"></div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- VIEW 3: CARD LIBRARY -->
+  <section id="view-gallery" class="view-section"></section>
+
+  <!-- VIEW 4: DECK BUILDER -->
+  <section id="view-deckbuilder" class="view-section"></section>
+
+  <!-- VIEW 5: RULES -->
+  <section id="view-rules" class="view-section"></section>
+
+  <!-- MODALS -->
+  <div id="modal-root"></div>
+
+  <script src="src/engine/constants.js"></script>
+  <script src="src/data/cards.js"></script>
+  <script src="src/effects/cardEffects.js"></script>
+  <script src="src/engine/gameEngine.js"></script>
+  <script src="src/ai/shinobiAi.js"></script>
+  <script src="src/net/multiplayer.js"></script>
+  <script src="src/vfx/arenaVfx.js"></script>
+  <script src="src/ui/cardRenderer.js"></script>
+  <script src="src/ui/app.js"></script>
+</body>
+</html>

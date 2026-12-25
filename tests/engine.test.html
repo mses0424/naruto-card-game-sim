@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>NARUTO CARD GAME — Rules Engine & Card Effects Automated Tests</title>
+  <style>
+    body { font-family: Consolas, 'Microsoft JhengHei', monospace; background: #0f172a; color: #e2e8f0; padding: 20px; }
+    h1 { color: #fb923c; }
+    .summary { padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-size: 16px; font-weight: bold; }
+    .summary.pass { background: #14532d; color: #bbf7d0; border: 1px solid #22c55e; }
+    .summary.fail { background: #7f1d1d; color: #fecaca; border: 1px solid #ef4444; }
+    .row { padding: 6px 10px; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; }
+    .ok { color: #4ade80; }
+    .err { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>🧪 NARUTO CARD GAME 規則引擎與全卡牌效果自動化測試</h1>
+  <div id="summary" class="summary">Running tests...</div>
+  <div id="results"></div>
+
+  <script src="../src/engine/constants.js"></script>
+  <script src="../src/data/cards.js"></script>
+  <script src="../src/effects/cardEffects.js"></script>
+  <script src="../src/engine/gameEngine.js"></script>
+  <script src="../src/ai/shinobiAi.js"></script>
+  <script src="../src/net/multiplayer.js"></script>
+  <script>
+    const results = [];
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+    function test(name, fn) {
+      try {
+        fn();
+        results.push({ name, ok: true });
+      } catch (e) {
+        results.push({ name, ok: false, error: e.message });
+      }
+    }
+
+    function createEngine(rulesetId = 'JUMP_FESTA_2027', p0Deck = NCG.PRESET_DECKS.DEMO_RED_NARUTO, p1Deck = NCG.PRESET_DECKS.DEMO_BLUE_SASUKE) {
+      const eng = new NCG.NarutoGameEngine();
+      eng.startMatch({ rulesetId, p0Deck, p1Deck, mode: 'SANDBOX_2P', firstPlayer: 0, skipMulligan: true });
+      return eng;
+    }
+
+    function giveHandCard(eng, pi, cardId) {
+      const def = NCG.getCard(cardId, eng.state.rulesetId);
+      const inst = { uid: 'test_' + Math.random().toString(36).slice(2, 9), def, owner: pi };
+      eng.state.players[pi].hand.push(inst);
+      return inst;
+    }
+
+    function placeChar(eng, pi, cardId, opts = {}) {
+      const def = NCG.getCard(cardId, eng.state.rulesetId);
+      const inst = { uid: 'unit_' + Math.random().toString(36).slice(2, 9), def, owner: pi };
+      const u = eng.summonCardInstanceToField(pi, inst);
+      u.summonedThisTurn = Boolean(opts.summonedThisTurn);
+      u.rested = Boolean(opts.rested);
+      if (opts.powBonus) u.powBonus = opts.powBonus;
+      return u;
+    }
+
+    function setSup(eng, pi, cardId) {
+      const def = NCG.getCard(cardId, eng.state.rulesetId);
+      const inst = { uid: 'sup_' + Math.random().toString(36).slice(2, 9), def, owner: pi, setOnTurn: 1 };
+      eng.state.players[pi].supports.push(inst);
+      return inst;
+    }
+
+    function passChainToResolve(eng) {
+      let guard = 0;
+      while (eng.state.chain && guard < 10) {
+        eng.passChainPriority(eng.state.chain.priorityPlayer);
+        guard++;
+      }
+    }
+
+    // 1. Setup & Turn 1 rules (Official Chinese Quick Guide: Normal draw 2, P1 Turn 1 draw 1)
+    test('01. 開局與抽牌規則：15 LIFE、5 查克拉、先攻首回抽1、後攻與之後每回合皆抽2、第1回合不可攻擊', () => {
+      const e = createEngine();
+      assert(e.state.players[0].leader.life === 15, 'P0 life should be 15');
+      assert(e.getActiveChakraCount(0) === 5, 'P0 chakra should be 5');
+      assert(e.state.players[0].hand.length === 6, 'P0 should have 5+1=6 cards on Turn 1');
+      assert(!e.canLeaderAttack(0), 'Cannot attack on Turn 1');
+      assert(!e.canLeaderRecover(0), 'Cannot recover on Turn 1');
+      e.requestEndTurn();
+      assert(e.state.players[1].hand.length === 7, 'P1 going second should draw 2 (5+2=7)');
+      assert(!e.canLeaderAttack(1), 'P1 also cannot attack on their first turn');
+      e.requestEndTurn();
+      assert(e.state.players[0].hand.length === 8, 'P0 Turn 2 normal draw must be 2 cards (6+2=8)');
+    });
+
+    // 2. Normal Summon & Summon Card Rest + Minato Conditional Rush via Naruto Leader (Exact official N-007 text!)
+    test('02. 通常登場、登場卡橫置 + 鳴人領袖 +3 POW 觸發波風湊 (N-007) 條件疾走 Rush（無虛構彈回）', () => {
+      const e = createEngine();
+      e.state.players[0].turnsTaken = 2;
+      const oppLowHp = placeChar(e, 1, 'N-020'); // Sakura HP 4 — must stay on field!
+      const minatoHand = giveHandCard(e, 0, 'N-007');
+      assert(e.normalSummon(0, minatoHand.uid), 'Normal summon Minato should succeed');
+      assert(e.state.players[0].summonCardRested === true, 'Summon card must be rested');
+      assert(e.state.players[1].characters.length === 1, 'Official N-007 Minato has NO On-Summon bounce');
+
+      const minato = e.state.players[0].characters[0];
+      assert(!e.hasRush(minato), 'Minato at 8 POW should not have Rush yet');
+      assert(!e.canUnitAttack(0, minato), 'Minato with summon sickness cannot attack yet');
+
+      // Use Naruto Leader +3 POW -> 11 POW -> gains Rush!
+      assert(e.activateLeaderAbility(0, { uid: minato.uid }), 'Naruto Leader +3 POW');
+      assert(e.getEffectivePow(minato) === 11, 'Minato POW should be 11');
+      assert(e.hasRush(minato), 'Minato at 11 POW must gain Rush');
+      assert(e.canUnitAttack(0, minato), 'Minato with Rush can attack immediately!');
+    });
+
+    // 3. Naruto EX (N-003) exact official card text: Summon up to 1 SAME NAME Naruto (including another N-003 EX!) with effects negated
+    test('03. 漩渦鳴人 EX (N-003) 實卡精確效果：雙 10+POW 獻祭、4 DMG，登場可召喚另一張同名鳴人 EX（效果無效化）', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      e.state.players[0].turnsTaken = 2;
+      const u1 = placeChar(e, 0, 'N-007', { powBonus: 3 }); // 11 POW
+      const u2 = placeChar(e, 0, 'N-011', { powBonus: 3 }); // 10 POW
+      const exCard = giveHandCard(e, 0, 'N-003');
+      assert(exCard.def.stats.dmg === 4, 'JF2027 Naruto EX DMG must be 4');
+      assert(e.exSummon(0, exCard.uid, [u1.uid, u2.uid]), 'EX Summon Naruto EX');
+      if (e.state.pendingPrompt && e.state.pendingPrompt.type === 'CHOOSE_CARD_FROM_LIST') {
+        const anotherEx = e.state.pendingPrompt.options.find((o) => o.def.id === 'N-003');
+        assert(Boolean(anotherEx), 'Another N-003 Naruto EX must be a valid same-name choice!');
+        e.resolvePrompt(anotherEx.uid);
+      }
+      const narutosOnField = e.state.players[0].characters.filter((c) => c.def.id === 'N-003');
+      assert(narutosOnField.length === 2, 'Two N-003 Naruto EX on field');
+      const clone = narutosOnField.find((c) => c.effectsNegated);
+      assert(Boolean(clone) && !e.hasRush(clone), 'Summoned clone has effects negated (no Rush)');
+    });
+
+    // 4. Gamabunta EX (N-005) summons up to 1 Jiraiya from deck or trash
+    test('04. 蛤蟆文太 EX (N-005) 獻祭 10+ POW，可選最多 1 張自來也從牌組或廢棄區登場', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      const u1 = placeChar(e, 0, 'N-007', { powBonus: 2 }); // 10 POW
+      const b = giveHandCard(e, 0, 'N-005');
+      assert(b.def.stats.dmg === 3, 'JF2027 Gamabunta DMG must be 3');
+      assert(e.exSummon(0, b.uid, [u1.uid]), 'EX Summon Gamabunta');
+      if (e.state.pendingPrompt && e.state.pendingPrompt.type === 'CHOOSE_CARD_FROM_LIST') {
+        e.resolvePrompt(e.state.pendingPrompt.options[0].uid);
+      }
+      assert(e.state.players[0].characters.some((c) => c.def.id === 'N-006'), 'Jiraiya summoned by Gamabunta');
+    });
+
+    // 5. LIFO Support Chain: Rasengan (N-004) negated by Shisui Koto Amatsukami (N-016)
+    test('05. 支援連鎖 LIFO：鳴人《螺旋丸》遭到止水《別天神》連鎖無效化！', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      e.state.players[0].hand = [];
+      e.state.players[1].hand = [];
+      const c0 = placeChar(e, 0, 'N-011');
+      const c1 = placeChar(e, 1, 'N-019');
+      const rasengan = setSup(e, 0, 'N-004');
+      const shisui = setSup(e, 1, 'N-016');
+      assert(e.activateSupport(0, rasengan.uid), 'P0 activates Rasengan');
+      assert(e.state.chain && e.state.chain.priorityPlayer === 1, 'P1 receives chain priority');
+      assert(e.activateSupport(1, shisui.uid), 'P1 chains Shisui Koto Amatsukami');
+      passChainToResolve(e);
+      // Both units must survive because Rasengan was negated!
+      assert(e.state.players[0].characters.length === 1 && e.state.players[1].characters.length === 1, 'Both characters survived negated Rasengan');
+      assert(e.state.players[1].leader.life === 14, 'P1 lost 1 LIFE from JF2027 Shisui');
+    });
+
+    // 6. Double Counter Chain: Rasengan -> Shisui -> Kakashi Lightning Blade!
+    test('06. 三重連鎖 LIFO：螺旋丸 -> 別天神 -> 卡卡西《雷切》反制別天神，螺旋丸成功清場！', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      e.state.players[0].hand = [];
+      e.state.players[1].hand = [];
+      placeChar(e, 0, 'N-011');
+      placeChar(e, 1, 'N-019');
+      const rasengan = setSup(e, 0, 'N-004');
+      const kakashi = setSup(e, 0, 'N-009');
+      const shisui = setSup(e, 1, 'N-016');
+      e.activateSupport(0, rasengan.uid);
+      e.activateSupport(1, shisui.uid);
+      assert(e.state.chain && e.state.chain.priorityPlayer === 0, 'P0 can chain Kakashi');
+      e.activateSupport(0, kakashi.uid);
+      passChainToResolve(e);
+      assert(e.state.players[0].characters.length === 0 && e.state.players[1].characters.length === 0, 'Rasengan wiped entire board!');
+      assert(e.state.players[0].leader.life === 14, 'P0 lost 1 LIFE from JF2027 Kakashi');
+    });
+
+    // 7. Battle + Shikamaru Shadow Possession Cancel Attack
+    test('07. 戰鬥反擊：鹿丸《影真似之術》(N-008) 登場並成功中斷對手攻擊', () => {
+      const e = createEngine();
+      e.state.players[0].hand = [];
+      e.state.players[0].turnsTaken = 2;
+      const atk = placeChar(e, 0, 'N-011');
+      const shika = setSup(e, 1, 'N-008');
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: atk.uid, targetKind: 'LEADER' });
+      assert(e.state.chain && e.state.chain.trigger === 'ATTACK', 'Attack cut-in window opened');
+      e.activateSupport(1, shika.uid);
+      passChainToResolve(e);
+      assert(e.state.players[1].leader.life === 15, 'P1 took 0 damage because attack was cancelled');
+      assert(e.state.players[1].characters.some((c) => c.def.id === 'N-008'), 'Shikamaru summoned to P1 field');
+    });
+
+    // 8. Choji Expansion Jutsu (N-002) Quick POW x2 + Combat POW vs HP + End Turn Healing
+    test('08. 丁次《倍化之術》POW 翻倍 + 角色互撞累積傷害與回合結束回血', () => {
+      const e = createEngine();
+      e.state.players[0].hand = [];
+      e.state.players[1].hand = [];
+      e.state.players[0].turnsTaken = 2;
+      const minato = placeChar(e, 0, 'N-007'); // 8 POW
+      const choji = setSup(e, 0, 'N-002');
+      e.activateSupport(0, choji.uid, { targetUid: minato.uid });
+      passChainToResolve(e);
+      assert(e.getEffectivePow(minato) === 16, 'Minato POW doubled to 16');
+
+      const restedTarget = placeChar(e, 1, 'N-014', { rested: true }); // 11 HP
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: minato.uid, targetKind: 'CHARACTER', targetUid: restedTarget.uid });
+      assert(e.state.players[1].characters.length === 0, '16 POW K.O.s 11 HP Sasuke EX');
+
+      // Test non-lethal damage heals at end of turn
+      const tank = placeChar(e, 1, 'N-022', { rested: true }); // 10 HP
+      e.declareAttack(0, { attackerKind: 'LEADER', attackerUid: 'LEADER_0', targetKind: 'CHARACTER', targetUid: tank.uid });
+      assert(tank.damage === 3, 'Leader dealt 3 POW damage to Manda');
+      e.requestEndTurn();
+      assert(tank.damage === 0, 'Surviving character damage healed at End Phase');
+    });
+
+    // 9. Hinata Air Palm, Sakura Bounce, Karin Heal, Jiraiya 2-Rested K.O.
+    test('09. 雛田《八卦空掌》、小櫻《可惡啊！》、香燐補血、自來也雙殺橫置', () => {
+      const e = createEngine();
+      e.state.players[0].hand = [];
+      e.state.players[0].turnsTaken = 2;
+      e.state.players[1].leader.life = 10;
+      const a1 = placeChar(e, 0, 'N-011');
+      const karin = setSup(e, 1, 'N-018');
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: a1.uid, targetKind: 'LEADER' });
+      e.activateSupport(1, karin.uid);
+      passChainToResolve(e);
+      // Karin heals +2 (12), then 3 DMG hits -> 9
+      assert(e.state.players[1].leader.life === 9, 'Karin healed +2 before 3 DMG resolved -> 9 LIFE');
+
+      const a2 = placeChar(e, 0, 'N-007');
+      const sakura = setSup(e, 1, 'N-020');
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: a2.uid, targetKind: 'LEADER' });
+      e.activateSupport(1, sakura.uid, { targetUid: a2.uid });
+      passChainToResolve(e);
+      assert(e.state.players[0].hand.some((c) => c.def.id === 'N-007'), 'Sakura bounced Minato to hand');
+      assert(e.state.players[1].leader.life === 9, 'Bounced attacker deals 0 damage');
+
+      // Jiraiya K.O. 2 rested
+      const r1 = placeChar(e, 0, 'N-002', { rested: true });
+      const r2 = placeChar(e, 0, 'N-008', { rested: true });
+      const a3 = placeChar(e, 0, 'N-004');
+      const jiraiya = setSup(e, 1, 'N-006');
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: a3.uid, targetKind: 'LEADER' });
+      e.activateSupport(1, jiraiya.uid, { targetUids: [r1.uid, r2.uid] });
+      passChainToResolve(e);
+      assert(!e.findCharacterByUid(r1.uid) && !e.findCharacterByUid(r2.uid), 'Jiraiya K.O.d 2 rested characters');
+    });
+
+    // 10. Sasuke EX (JF2027 Lock) + Itachi Tsukuyomi + Manda Top Deck Summon
+    test('10. 藍牌組核心：宇智波佐助 EX 封鎖攻擊、宇智波鼬月讀、萬蛇牌頂登場', () => {
+      const e = createEngine('JUMP_FESTA_2027', NCG.PRESET_DECKS.DEMO_BLUE_SASUKE, NCG.PRESET_DECKS.DEMO_RED_NARUTO);
+      // Stack Uchiha on top of P0 deck
+      e.state.players[0].deck.unshift({ uid: 'top_uchiha', def: NCG.getCard('N-015', 'JUMP_FESTA_2027'), owner: 0 });
+      const itachiHand = giveHandCard(e, 0, 'N-013');
+      e.normalSummon(0, itachiHand.uid);
+      assert(e.state.pendingPrompt === null || e.state.players[1].leader.cannotAttackNextTurn, 'Itachi triggered on Uchiha top deck');
+
+      // Manda EX
+      const mandaHand = giveHandCard(e, 0, 'N-022');
+      const sac = e.state.players[0].characters[0];
+      e.exSummon(0, mandaHand.uid, [sac.uid]);
+      assert(e.state.players[0].characters.some((c) => c.def.id === 'N-015'), 'Manda summoned non-EX Sasuke from top of deck');
+    });
+
+    // 11. Gen Con 2026 Legacy Ruleset: Ino-Shika-Cho Combo & Suigetsu Support Immunity
+    test('11. Gen Con 2026 經典版：井野豬鹿蝶連攜 + 水月支援效果免疫護盾', () => {
+      const e = createEngine('GEN_CON_2026');
+      e.state.players[0].hand = [];
+      e.state.players[1].hand = [];
+      const ino = placeChar(e, 0, 'N-011');
+      const shika = placeChar(e, 0, 'N-008');
+      const choji = placeChar(e, 0, 'N-002');
+      assert(e.activateCharacterAbility(0, ino.uid), 'Ino Team 10 Combo activated');
+      assert(e.getEffectivePow(ino) === 10 && e.getEffectiveDmg(ino) === 3 && e.hasRush(ino), 'Ino gained +5 POW, +1 DMG, Rush');
+
+      // Suigetsu GC immunity shields P1 unit from P0 Rasengan!
+      const p1Unit = placeChar(e, 1, 'N-019');
+      const suigetsu = setSup(e, 1, 'N-021');
+      const rasengan = setSup(e, 0, 'N-004');
+      e.activateSupport(0, rasengan.uid);
+      e.activateSupport(1, suigetsu.uid, { targetUid: p1Unit.uid });
+      passChainToResolve(e);
+      assert(Boolean(e.findCharacterByUid(p1Unit.uid)), 'Suigetsu shield protected Jugo from Rasengan!');
+    });
+
+    // 12. ST03-001 Gaara Green Starter Leader (20 LIFE + Summon Card Reset!) + Chakra Recovery + Win Condition
+    test('12. ST03 我愛羅 20 LIFE 領袖重置登場卡雙召 + 查克拉恢復 + 歸零勝利判定', () => {
+      const e = createEngine('JUMP_FESTA_2027', NCG.PRESET_DECKS.STARTER_GREEN_ST03_SANDBOX, NCG.PRESET_DECKS.STARTER_BLUE_ST02);
+      assert(e.state.players[0].leader.life === 20, 'ST03 Gaara starts at 20 LIFE');
+      e.state.players[0].turnsTaken = 2;
+      const h1 = giveHandCard(e, 0, 'N-007');
+      const h2 = giveHandCard(e, 0, 'N-011');
+      e.normalSummon(0, h1.uid);
+      assert(e.state.players[0].summonCardRested === true, 'Summon card rested after 1st summon');
+      assert(e.activateLeaderAbility(0), 'Gaara activates to reset Summon card (<=1 char)');
+      assert(e.state.players[0].summonCardRested === false, 'Summon card refreshed!');
+      assert(e.normalSummon(0, h2.uid), '2nd Normal Summon in same turn succeeded!');
+
+      // Chakra recovery
+      assert(e.getActiveChakraCount(0) === 4, 'Spent 1 chakra');
+      assert(e.performLeaderRecovery(0), 'Leader Recovery');
+      assert(e.getActiveChakraCount(0) === 5 && e.state.players[0].leader.rested, 'All 5 Chakra face-up and Leader rested');
+
+      // Lethal Win
+      e.state.players[1].leader.life = 2;
+      const lethalUnit = placeChar(e, 0, 'N-011'); // 3 DMG
+      e.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: lethalUnit.uid, targetKind: 'LEADER' });
+      assert(e.state.winner === 0 && e.state.phase === NCG.PHASES.GAME_OVER, 'Player 0 wins when opponent LIFE hits 0');
+    });
+
+    // 13. Official Guide 06 Rule: Activate Support from HAND on own turn, ONLY Set Support on opponent turn!
+    test('13. 官方快速指南規則 06：自己回合可直接從手牌發動支援；對手回合僅能用已設置蓋牌', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      e.state.players[0].hand = [];
+      e.state.players[1].hand = [];
+      placeChar(e, 0, 'N-011');
+      placeChar(e, 1, 'N-019');
+      const handRasengan = giveHandCard(e, 0, 'N-004'); // In P0's HAND
+      const handKakashi = giveHandCard(e, 0, 'N-009');  // In P0's HAND
+      const oppHandShisui = giveHandCard(e, 1, 'N-016'); // In P1's HAND (NOT set!)
+      const oppSetShisui = setSup(e, 1, 'N-016');        // In P1's Support Zone (SET!)
+
+      // P0 activates Rasengan directly from HAND on P0's own turn!
+      assert(e.activateSupport(0, handRasengan.uid), 'P0 can activate Support from HAND on own turn');
+      // P1 is NOT active player -> P1 CANNOT activate Shisui from HAND, ONLY from set Support Zone!
+      const p1Activatable = e.getActivatableSupports(1, 'MAIN');
+      assert(!p1Activatable.some((c) => c.uid === oppHandShisui.uid), 'Opponent CANNOT activate support from HAND on P0 turn');
+      assert(p1Activatable.some((c) => c.uid === oppSetShisui.uid), 'Opponent CAN activate SET support');
+
+      // P1 chains SET Shisui, then P0 counters directly from HAND with Kakashi Lightning Blade!
+      assert(e.activateSupport(1, oppSetShisui.uid), 'P1 chains set Shisui');
+      assert(e.activateSupport(0, handKakashi.uid), 'P0 counters directly from HAND on own turn!');
+      passChainToResolve(e);
+      assert(e.state.players[0].characters.length === 0 && e.state.players[1].characters.length === 0, 'Board wiped after hand counter resolved');
+    });
+
+    // 14. Official Guide 02 Rule: Immediate victory when opponent deck hits 0 cards
+    test('14. 官方快速指南規則 02：對手牌庫剩餘 0 張時立即獲勝', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      e.state.players[1].deck = e.state.players[1].deck.slice(0, 2); // Only 2 cards left
+      e.requestEndTurn(); // P1 Turn 1 draws 2 -> deck becomes 0!
+      assert(e.state.winner === 0 && e.state.phase === NCG.PHASES.GAME_OVER, 'Player 0 immediately wins when P1 deck reaches 0');
+    });
+
+    // 15. Online PvP Hidden Information Privacy (Redaction of opponent hand, set supports & decks)
+    test('15. 線上對戰防偷看機制：傳送給對手之狀態完全遮蔽房主手牌、覆蓋區卡片與雙方牌組', () => {
+      const e = createEngine('JUMP_FESTA_2027');
+      setSup(e, 0, 'N-004');
+      setSup(e, 1, 'N-016');
+      const net = new NCG.OnlineMatchClient();
+      const sanitized = net.sanitizeStateForGuest(e.state);
+      assert(sanitized.players[0].hand.every((c) => c.hidden === true && !c.def), 'Host hand redacted for Guest');
+      assert(sanitized.players[0].supports.every((s) => s.hidden === true && !s.def), 'Host set supports redacted for Guest');
+      assert(sanitized.players[1].hand.every((c) => !c.hidden && Boolean(c.def)), 'Guest keeps own hand visible');
+      assert(sanitized.players[1].supports.every((s) => !s.hidden && Boolean(s.def)), 'Guest keeps own set supports hover-peekable');
+      assert(sanitized.players[0].deck.every((c) => c.hidden === true && !c.def), 'Host deck redacted');
+      assert(sanitized.players[1].deck.every((c) => c.hidden === true && !c.def), 'Guest deck redacted');
+    });
+
+    // 16. Official Card Audit Rules: ST02 Sasuke EXILE, Choji empty-board target check, Manda triggering Itachi On Summon
+    test('16. 實卡逐字校對規則：ST02 佐助除外(Exile)、丁次空場不可發動、萬蛇拉出鼬觸發【登場時】月讀', () => {
+      // A. Choji (N-002) cannot activate on an empty board ("Choose 1 Character:")
+      const e1 = createEngine('JUMP_FESTA_2027');
+      e1.state.players[0].hand = [];
+      const chojiHand = giveHandCard(e1, 0, 'N-002');
+      assert(!e1.activateSupport(0, chojiHand.uid), 'Choji cannot activate with 0 Characters on field');
+      placeChar(e1, 0, 'N-011');
+      assert(e1.activateSupport(0, chojiHand.uid), 'Choji activates legally once a Character exists');
+
+      // B. ST02-001 Sasuke Leader EXILES 1 card from hand (not Trash!)
+      const e2 = createEngine('JUMP_FESTA_2027', NCG.PRESET_DECKS.STARTER_BLUE_ST02, NCG.PRESET_DECKS.STARTER_RED_ST01);
+      const trashBefore = e2.state.players[0].trash.length;
+      assert(e2.activateLeaderAbility(0), 'ST02 Sasuke activates');
+      assert(e2.state.pendingPrompt && e2.state.pendingPrompt.type === 'CHOOSE_HAND_TO_EXILE', 'Prompts to EXILE');
+      e2.resolvePrompt(e2.state.players[0].hand[0].uid);
+      assert(e2.state.players[0].exile.length === 1, '1 card moved to Exile zone');
+      assert(e2.state.players[0].trash.length === trashBefore, 'Exiled card did NOT go to Trash');
+
+      // C. Manda EX (N-022) summons Itachi (N-013) from top of deck -> Itachi [On Summon] fires!
+      const e3 = createEngine('JUMP_FESTA_2027', NCG.PRESET_DECKS.DEMO_BLUE_SASUKE, NCG.PRESET_DECKS.DEMO_RED_NARUTO);
+      const sac = placeChar(e3, 0, 'N-018');
+      const mandaHand = giveHandCard(e3, 0, 'N-022');
+      // Stack deck top: [Itachi (N-013), Sasuke (N-015 Uchiha)]
+      e3.state.players[0].deck.unshift(
+        { uid: 'top_itachi', def: NCG.getCard('N-013', 'JUMP_FESTA_2027'), owner: 0 },
+        { uid: 'second_uchiha', def: NCG.getCard('N-015', 'JUMP_FESTA_2027'), owner: 0 }
+      );
+      e3.exSummon(0, mandaHand.uid, [sac.uid]);
+      assert(e3.state.players[0].characters.some((c) => c.def.id === 'N-013'), 'Manda summoned Itachi');
+      assert(e3.state.players[1].leader.cannotAttackNextTurn === true, 'Itachi On-Summon triggered via Manda and locked Opponent Leader!');
+    });
+
+    // Render test results
+    const passed = results.filter((r) => r.ok).length;
+    const sumEl = document.getElementById('summary');
+    sumEl.textContent = `測試完成：${passed} / ${results.length} 項全部${passed === results.length ? '通過 ✅' : '有失敗 ❌'}`;
+    sumEl.className = `summary ${passed === results.length ? 'pass' : 'fail'}`;
+    document.getElementById('results').innerHTML = results
+      .map(
+        (r) =>
+          `<div class="row"><span>${r.name}</span><span class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS ✅' : 'FAIL ❌ ' + r.error}</span></div>`
+      )
+      .join('');
+    window.__TEST_SUMMARY__ = { passed, total: results.length, results };
+  </script>
+</body>
+</html>

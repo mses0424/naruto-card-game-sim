@@ -1,0 +1,12 @@
+{
+  "name": "naruto-card-game-online",
+  "version": "1.0.0",
+  "description": "Bandai NARUTO CARD GAME Online Multiplayer Simulator (EN & JP Editions)",
+  "main": "server/ws-server.js",
+  "scripts": {
+    "start": "node server/ws-server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
