@@ -933,7 +933,7 @@ body {
 .card-stat-pill.stat-dmg  { background: rgba(196, 52, 52, 0.92); }
 .card-stat-pill.stat-buff { background: rgba(38, 125, 76, 0.92); }
 
-/* Right Column Status & Controls Panel (Moved from Center Strip) */
+/* Bottom-Right Status & Confirmation Dock */
 .right-status-panel {
   display: flex;
   flex-direction: column;
@@ -943,7 +943,58 @@ body {
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   flex-shrink: 0;
-  margin-bottom: 8px;
+  margin-top: 8px;
+}
+
+.dock-confirm-box {
+  background: #ffffff;
+  border: 1.5px solid var(--accent);
+  border-radius: 9px;
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 3px 10px rgba(217, 115, 54, 0.14);
+}
+
+.dock-confirm-box.is-chain {
+  border-color: #3b7cc4;
+  background: #f5f9ff;
+}
+
+.dock-confirm-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.dock-confirm-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.dock-chain-list {
+  font-size: 10.5px;
+  color: #3c5473;
+  background: #eaf2fc;
+  border-radius: 6px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dock-confirm-btns {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.dock-confirm-btns .btn {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  font-size: 11.5px;
 }
 
 .turn-badge {
@@ -1580,4 +1631,165 @@ body {
   display: flex;
   gap: 6px;
   justify-content: flex-end;
+}
+
+
+/* ================= GAMEPLAY ANIMATIONS (DRAW, SUMMON, DAMAGE, LIFE, K.O.) ================= */
+.anim-fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 120;
+  overflow: hidden;
+}
+
+.anim-fly-card {
+  position: fixed;
+  width: 52px;
+  height: 72px;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(70, 40, 15, 0.28);
+  border: 1.5px solid #ffffff;
+  animation: flyDrawCard 0.54s cubic-bezier(0.22, 0.88, 0.32, 1) forwards;
+}
+
+.anim-fly-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@keyframes flyDrawCard {
+  0%   { transform: translate(0, 0) scale(0.85) rotate(-8deg); opacity: 0.95; }
+  55%  { transform: translate(calc(var(--dx) * 0.55), calc(var(--dy) * 0.55 - 28px)) scale(1.12) rotate(6deg); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.95) rotate(0deg); opacity: 0; }
+}
+
+.anim-summon-drop {
+  animation: summonDropIn 0.52s cubic-bezier(0.18, 0.92, 0.34, 1.15);
+}
+
+.anim-ex-summon {
+  animation: exSummonDrop 0.68s cubic-bezier(0.16, 0.96, 0.3, 1.2);
+}
+
+@keyframes summonDropIn {
+  0%   { transform: translateY(-22px) scale(1.32); filter: brightness(1.3); }
+  60%  { transform: translateY(2px) scale(0.96); filter: brightness(1.1); }
+  100% { transform: translateY(0) scale(1); filter: brightness(1); }
+}
+
+@keyframes exSummonDrop {
+  0%   { transform: translateY(-34px) scale(1.55); filter: brightness(1.5) drop-shadow(0 0 14px rgba(217, 115, 54, 0.8)); }
+  55%  { transform: translateY(3px) scale(0.94); filter: brightness(1.18); }
+  100% { transform: translateY(0) scale(1); filter: brightness(1); }
+}
+
+.anim-hit-shake {
+  animation: cardHitShake 0.46s ease-out;
+}
+
+@keyframes cardHitShake {
+  0%   { transform: translateX(0); filter: brightness(1); }
+  18%  { transform: translateX(-7px) rotate(-3deg); filter: brightness(1.25) saturate(1.6) drop-shadow(0 0 10px rgba(204, 60, 60, 0.7)); }
+  38%  { transform: translateX(7px) rotate(3deg); filter: brightness(1.15) drop-shadow(0 0 8px rgba(204, 60, 60, 0.6)); }
+  58%  { transform: translateX(-4px) rotate(-1.5deg); }
+  78%  { transform: translateX(3px); }
+  100% { transform: translateX(0); filter: brightness(1); }
+}
+
+.anim-heal-glow {
+  animation: cardHealGlow 0.56s ease-out;
+}
+
+@keyframes cardHealGlow {
+  0%   { filter: brightness(1); transform: scale(1); }
+  45%  { filter: brightness(1.25) drop-shadow(0 0 12px rgba(46, 139, 87, 0.75)); transform: scale(1.06); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+
+.anim-lunge-up {
+  animation: lungeUp 0.36s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes lungeUp {
+  0%   { transform: translateY(0) scale(1); }
+  45%  { transform: translateY(-20px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.anim-lunge-down {
+  animation: lungeDown 0.36s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+@keyframes lungeDown {
+  0%   { transform: translateY(0) scale(1); }
+  45%  { transform: translateY(20px) scale(1.08); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.anim-chip-dmg {
+  animation: chipDmgPulse 0.55s ease-out;
+}
+
+@keyframes chipDmgPulse {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.14); background: #fde2e2; border-color: #cc4444; }
+  100% { transform: scale(1); }
+}
+
+.anim-chip-heal {
+  animation: chipHealPulse 0.55s ease-out;
+}
+
+@keyframes chipHealPulse {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.14); background: #dff5e8; border-color: #2e8b57; }
+  100% { transform: scale(1); }
+}
+
+.anim-float-text {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  text-shadow: 0 2px 6px rgba(255, 255, 255, 0.95), 0 1px 3px rgba(51, 38, 29, 0.45);
+  animation: floatRiseFade 0.94s cubic-bezier(0.2, 0.8, 0.25, 1) forwards;
+}
+
+.anim-float-text.float-dmg    { color: #d62828; font-size: 21px; }
+.anim-float-text.float-ko     { color: #b91c1c; font-size: 22px; }
+.anim-float-text.float-heal   { color: #24824d; font-size: 19px; }
+.anim-float-text.float-summon { color: #c25f24; font-size: 17px; }
+.anim-float-text.float-ex     { color: #d97336; font-size: 21px; }
+.anim-float-text.float-draw   { color: #3b7cc4; font-size: 15px; }
+
+@keyframes floatRiseFade {
+  0%   { transform: translate(-50%, -20%) scale(0.75); opacity: 0; }
+  20%  { transform: translate(-50%, -55%) scale(1.12); opacity: 1; }
+  75%  { transform: translate(-50%, -95%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -125%) scale(0.95); opacity: 0; }
+}
+
+.anim-ripple-ring {
+  position: fixed;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  transform: translate(-50%, -50%);
+  animation: rippleExpand 0.62s ease-out forwards;
+}
+
+.anim-ripple-ring.ring-gold { border-color: #e68a2e; }
+.anim-ripple-ring.ring-ex   { border-color: #d95d24; border-width: 4px; }
+.anim-ripple-ring.ring-hit  { border-color: #d62828; }
+
+@keyframes rippleExpand {
+  0%   { transform: translate(-50%, -50%) scale(0.5); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(3.4); opacity: 0; }
 }

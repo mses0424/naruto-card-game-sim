@@ -75,6 +75,8 @@
     pendingLeaderTarget: false,
     pendingExSummon: null,
     pendingSupportTarget: null,
+    pendingConfirm: null,    // Bottom-right dock confirmation ({ type, playerIdx, title, confirmLabel, payload })
+    lastPlayedVfxSeq: 0,
     hoveredCard: null,       // Shown in Right Blank Area ONLY while hovering or pinned
     pinnedCard: null,        // Pinned when user clicks a hand card
     viewingTrashOwner: null,
@@ -138,7 +140,14 @@
           ai.scheduleNextStep(650);
         }
       },
-      onVfx: () => {},
+      onVfx: (ev) => {
+        if (ev && ev._seq) appState.lastPlayedVfxSeq = Math.max(appState.lastPlayedVfxSeq, ev._seq);
+        if (appState.activeTab === 'arena' && typeof NCG.playBattleAnim === 'function' && engine && engine.state) {
+          const { topIdx, bottomIdx } = getPerspectivePlayers();
+          const activeHandIdx = appState.mode === 'SANDBOX_2P' ? engine.state.activePlayer : bottomIdx;
+          NCG.playBattleAnim(ev, { activeHandIdx, topIdx });
+        }
+      },
     });
 
     ai = new NCG.ShinobiAI(engine, 1);
@@ -167,6 +176,15 @@
         engine.state = remoteState;
         clearInteractiveModes();
         renderArena();
+        if (appState.activeTab === 'arena' && remoteState && Array.isArray(remoteState.lastVfxEvents) && typeof NCG.playBattleAnim === 'function') {
+          const { topIdx, bottomIdx } = getPerspectivePlayers();
+          remoteState.lastVfxEvents.forEach((ev) => {
+            if (ev && ev._seq > appState.lastPlayedVfxSeq) {
+              appState.lastPlayedVfxSeq = ev._seq;
+              NCG.playBattleAnim(ev, { activeHandIdx: bottomIdx, topIdx });
+            }
+          });
+        }
       },
       onRemoteAction: (action, args) => {
         executeRemoteGuestAction(action, args);
@@ -371,6 +389,7 @@
     appState.pendingLeaderTarget = false;
     appState.pendingExSummon = null;
     appState.pendingSupportTarget = null;
+    appState.pendingConfirm = null;
   }
 
   function startLocalMatch(mode = 'VS_AI', goToArena = true) {
@@ -1170,29 +1189,55 @@
 
     tray.querySelectorAll('[data-norm-summon]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const card = p.hand.find((c) => c.uid === btn.dataset.normSummon);
+        if (!card) return;
         clearInteractiveModes();
-        appState.selectedHandUid = null;
-        appState.pinnedCard = null;
-        dispatchAction('NORMAL_SUMMON', { playerIdx, cardUid: btn.dataset.normSummon });
+        appState.pinnedCard = card.def;
+        appState.pendingConfirm = {
+          type: 'NORMAL_SUMMON',
+          playerIdx,
+          title: `確認將《${card.def.nameZh}》登場（橫置登場卡）？`,
+          confirmLabel: '確認登場',
+          payload: { cardUid: card.uid },
+        };
+        renderCenterStrip();
+        renderRightPreview();
       });
     });
 
     tray.querySelectorAll('[data-set-support]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const card = p.hand.find((c) => c.uid === btn.dataset.setSupport);
+        if (!card) return;
         clearInteractiveModes();
-        appState.selectedHandUid = null;
-        appState.pinnedCard = null;
-        dispatchAction('SET_SUPPORT', { playerIdx, cardUid: btn.dataset.setSupport });
+        appState.pinnedCard = card.def;
+        appState.pendingConfirm = {
+          type: 'SET_SUPPORT',
+          playerIdx,
+          title: `確認將《${card.def.nameZh}》面朝下覆蓋於支援區？`,
+          confirmLabel: '確認覆蓋',
+          payload: { cardUid: card.uid },
+        };
+        renderCenterStrip();
+        renderRightPreview();
       });
     });
 
     tray.querySelectorAll('[data-hand-support]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        clearInteractiveModes();
-        appState.selectedHandUid = null;
-        appState.pinnedCard = null;
         const card = p.hand.find((c) => c.uid === btn.dataset.handSupport);
-        if (card) triggerSupportActivationFlow(playerIdx, card);
+        if (!card) return;
+        clearInteractiveModes();
+        appState.pinnedCard = card.def;
+        appState.pendingConfirm = {
+          type: 'HAND_SUPPORT',
+          playerIdx,
+          title: `確認發動手牌支援【${card.def.support.nameZh}】（消耗 ${card.def.support.cost} 查克拉）？`,
+          confirmLabel: '確認發動',
+          payload: { card },
+        };
+        renderCenterStrip();
+        renderRightPreview();
       });
     });
 
@@ -1370,7 +1415,7 @@
 
     const deckCellHtml = `
       <div class="slot-cell filled-slot">
-        <div class="pile-box" title="主牌組（剩餘 ${player.deck.length} 張）">
+        <div class="pile-box" data-deck-owner="${player.idx}" title="主牌組（剩餘 ${player.deck.length} 張）">
           <img src="assets/cards/card_back_main.jpg" alt="Deck Card Back" />
           <span class="pile-count-badge">${player.deck.length}</span>
         </div>
@@ -1446,7 +1491,14 @@
     if (recBtn) {
       recBtn.addEventListener('click', () => {
         clearInteractiveModes();
-        dispatchAction('LEADER_RECOVER', { playerIdx: player.idx });
+        appState.pendingConfirm = {
+          type: 'LEADER_RECOVER',
+          playerIdx: player.idx,
+          title: '確認橫置領袖，將全部查克拉翻回正面？',
+          confirmLabel: '確認回復',
+          payload: {},
+        };
+        renderCenterStrip();
       });
     }
 
@@ -1537,6 +1589,70 @@
     const topP = s.players[topIdx];
     const botP = s.players[bottomIdx];
 
+    // Build Bottom-Right Interactive Confirmation / Chain / Scry / Action Box
+    let dockSpecialHtml = '';
+
+    // 1. Suigetsu Scry Prompt right in Bottom-Right Dock (card shown above!)
+    if (s.pendingPrompt && s.pendingPrompt.type === 'SCRY_TOP_DECK' && canPlayerControl(s.pendingPrompt.playerIdx)) {
+      const pr = s.pendingPrompt;
+      dockSpecialHtml = `
+        <div class="dock-confirm-box">
+          <div class="dock-confirm-title">💧 ${pr.title}</div>
+          <div class="dock-confirm-sub">上方預覽為牌組頂的《${pr.topCard.def.nameZh}》，請決定放置位置：</div>
+          <div class="dock-confirm-btns">
+            <button class="btn btn-primary" id="dock-scry-top">放回牌組最上方</button>
+            <button class="btn" id="dock-scry-bottom">置於牌組最下方</button>
+          </div>
+        </div>
+      `;
+    }
+    // 2. Support Chain / Cut-In Confirmation right in Bottom-Right Dock!
+    else if (s.chain && canPlayerControl(s.chain.priorityPlayer) && !appState.pendingSupportTarget) {
+      const pi = s.chain.priorityPlayer;
+      const valid = engine.getActivatableSupports(pi, s.chain.trigger);
+      const triggerTitle =
+        s.chain.trigger === 'ATTACK'
+          ? '⚡ 攻擊支援介入：是否發動支援？'
+          : s.chain.trigger === 'LAST_CHANCE'
+          ? '⏳ 最終反擊窗口：是否發動快攻？'
+          : '⛓️ 支援連鎖：是否追加介入？';
+      const stackSummary =
+        s.chain.links.length > 0
+          ? `<div class="dock-chain-list">${s.chain.links
+              .map((l) => `<div>C${l.linkNo} ${engine.pName(l.playerIdx)}：【${l.cardInst.def.support.nameZh}】</div>`)
+              .join('')}</div>`
+          : '';
+      dockSpecialHtml = `
+        <div class="dock-confirm-box is-chain">
+          <div class="dock-confirm-title">${triggerTitle}</div>
+          <div class="dock-confirm-sub">回應方：<strong>${engine.pName(pi)}</strong>（查克拉 ${engine.getActiveChakraCount(pi)}）</div>
+          ${stackSummary}
+          <div class="dock-confirm-btns">
+            ${valid
+              .map(
+                (sup) =>
+                  `<button class="btn btn-primary" data-dock-chain-sup="${sup.uid}">發動：${sup.def.support.nameZh} (${sup.def.support.cost}查)</button>`
+              )
+              .join('')}
+            <button class="btn btn-dark" id="dock-chain-pass">不發動 / 結算</button>
+          </div>
+        </div>
+      `;
+    }
+    // 3. Explicit Action Confirmation (Summon / Set / Skill / Recover / End Turn)
+    else if (appState.pendingConfirm) {
+      const pc = appState.pendingConfirm;
+      dockSpecialHtml = `
+        <div class="dock-confirm-box">
+          <div class="dock-confirm-title">${pc.title}</div>
+          <div class="dock-confirm-btns">
+            <button class="btn btn-primary" id="dock-confirm-yes">${pc.confirmLabel || '確認'}</button>
+            <button class="btn" id="dock-confirm-no">取消</button>
+          </div>
+        </div>
+      `;
+    }
+
     strip.innerHTML = `
       <div class="turn-badge">
         <span>第 ${s.turnNumber} 回合</span>
@@ -1544,10 +1660,10 @@
         ${modeBadge}
       </div>
       <div class="right-life-bar">
-        <span class="life-chip ${s.activePlayer === bottomIdx ? 'is-turn' : ''}">我方 ♥${botP.leader.life}</span>
-        <span class="life-chip opp ${s.activePlayer === topIdx ? 'is-turn' : ''}">對手 ♥${topP.leader.life}</span>
+        <span class="life-chip ${s.activePlayer === bottomIdx ? 'is-turn' : ''}" data-life-chip="${bottomIdx}">我方 ♥${botP.leader.life}</span>
+        <span class="life-chip opp ${s.activePlayer === topIdx ? 'is-turn' : ''}" data-life-chip="${topIdx}">對手 ♥${topP.leader.life}</span>
       </div>
-      <div class="action-hint">${hintText}</div>
+      ${dockSpecialHtml || `<div class="action-hint">${hintText}</div>`}
       <div class="center-actions">
         ${hasCancelMode ? `<button class="btn btn-danger" id="btn-cancel-mode">取消</button>` : ''}
         ${
@@ -1560,6 +1676,55 @@
         <button class="btn btn-dark" id="btn-end-turn" ${canEndTurn ? '' : 'disabled'}>結束回合 &gt;</button>
       </div>
     `;
+
+    // Bind Bottom-Right Dock Scry / Chain / Confirm handlers
+    const scryTopBtn = document.getElementById('dock-scry-top');
+    if (scryTopBtn) scryTopBtn.addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: s.pendingPrompt.playerIdx, answer: 'TOP' }));
+    const scryBotBtn = document.getElementById('dock-scry-bottom');
+    if (scryBotBtn) scryBotBtn.addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: s.pendingPrompt.playerIdx, answer: 'BOTTOM' }));
+
+    strip.querySelectorAll('[data-dock-chain-sup]').forEach((btn) => {
+      const pi = s.chain.priorityPlayer;
+      const valid = engine.getActivatableSupports(pi, s.chain.trigger);
+      const sup = valid.find((x) => x.uid === btn.dataset.dockChainSup);
+      if (sup) {
+        bindCardHover(btn, sup.def);
+        btn.addEventListener('click', () => triggerSupportActivationFlow(pi, sup));
+      }
+    });
+    const dockPassBtn = document.getElementById('dock-chain-pass');
+    if (dockPassBtn && s.chain) {
+      dockPassBtn.addEventListener('click', () => dispatchAction('PASS_CHAIN', { playerIdx: s.chain.priorityPlayer }));
+    }
+
+    const confirmYesBtn = document.getElementById('dock-confirm-yes');
+    if (confirmYesBtn && appState.pendingConfirm) {
+      confirmYesBtn.addEventListener('click', () => {
+        const pc = appState.pendingConfirm;
+        clearInteractiveModes();
+        appState.selectedHandUid = null;
+        if (pc.type === 'NORMAL_SUMMON') {
+          dispatchAction('NORMAL_SUMMON', { playerIdx: pc.playerIdx, cardUid: pc.payload.cardUid });
+        } else if (pc.type === 'SET_SUPPORT') {
+          dispatchAction('SET_SUPPORT', { playerIdx: pc.playerIdx, cardUid: pc.payload.cardUid });
+        } else if (pc.type === 'HAND_SUPPORT') {
+          triggerSupportActivationFlow(pc.playerIdx, pc.payload.card);
+        } else if (pc.type === 'LEADER_SKILL') {
+          dispatchAction('LEADER_SKILL', { playerIdx: pc.playerIdx });
+        } else if (pc.type === 'LEADER_RECOVER') {
+          dispatchAction('LEADER_RECOVER', { playerIdx: pc.playerIdx });
+        } else if (pc.type === 'END_TURN') {
+          dispatchAction('END_TURN', { playerIdx: pc.playerIdx });
+        }
+      });
+    }
+    const confirmNoBtn = document.getElementById('dock-confirm-no');
+    if (confirmNoBtn) {
+      confirmNoBtn.addEventListener('click', () => {
+        appState.pendingConfirm = null;
+        renderCenterStrip();
+      });
+    }
 
     const cancelBtn = document.getElementById('btn-cancel-mode');
     if (cancelBtn) cancelBtn.addEventListener('click', () => { clearInteractiveModes(); renderArena(); });
@@ -1581,7 +1746,14 @@
 
     document.getElementById('btn-end-turn').addEventListener('click', () => {
       clearInteractiveModes();
-      dispatchAction('END_TURN', { playerIdx: s.activePlayer });
+      appState.pendingConfirm = {
+        type: 'END_TURN',
+        playerIdx: s.activePlayer,
+        title: '確認結束本回合並輪到對手？',
+        confirmLabel: '確認結束回合',
+        payload: {},
+      };
+      renderCenterStrip();
     });
   }
 
@@ -1589,7 +1761,12 @@
   function renderRightPreview() {
     const el = document.getElementById('inspector-content');
     if (!el) return;
-    const raw = appState.hoveredCard || appState.pinnedCard;
+    const s = engine && engine.state;
+    const scryCard =
+      s && s.pendingPrompt && s.pendingPrompt.type === 'SCRY_TOP_DECK' && canPlayerControl(s.pendingPrompt.playerIdx) && s.pendingPrompt.topCard
+        ? s.pendingPrompt.topCard.def
+        : null;
+    const raw = appState.hoveredCard || scryCard || appState.pinnedCard;
     if (!raw) {
       el.innerHTML = `<div class="hover-preview-empty">將滑鼠移至任意卡牌<br/>即可在此處顯示整張完整卡面</div>`;
       return;
@@ -1622,12 +1799,22 @@
   // =========================================================
   function handleLeaderSkillClick(playerIdx) {
     clearInteractiveModes();
-    const lid = engine.state.players[playerIdx].leader.def.effectId;
+    const lDef = engine.state.players[playerIdx].leader.def;
+    const lid = lDef.effectId;
+    appState.pinnedCard = lDef;
     if (lid === 'LEADER_NARUTO_BUFF' || lid === 'LEADER_NARUTO_STARTER') {
       appState.pendingLeaderTarget = { playerIdx };
       renderArena();
     } else {
-      dispatchAction('LEADER_SKILL', { playerIdx });
+      appState.pendingConfirm = {
+        type: 'LEADER_SKILL',
+        playerIdx,
+        title: `確認發動《${lDef.nameZh}》領袖技能？`,
+        confirmLabel: '確認發動',
+        payload: {},
+      };
+      renderCenterStrip();
+      renderRightPreview();
     }
   }
 
@@ -1953,88 +2140,7 @@
         return;
       }
 
-      if (pr.type === 'SCRY_TOP_DECK' && pr.topCard) {
-        root.innerHTML = `
-          <div class="modal-backdrop">
-            <div class="modal-box" style="max-width:420px;text-align:center;">
-              <h2>${pr.title}</h2>
-              <p class="modal-hint">${pr.hint}</p>
-              <div style="max-width:200px;margin:0 auto 14px;">
-                ${NCG.renderCardHtml(pr.topCard.def, { compact: false, cardLang: lang, showCaption: true })}
-              </div>
-              <div class="modal-actions" style="justify-content:center;">
-                <button class="btn btn-primary" id="btn-scry-top">放回牌組最上方</button>
-                <button class="btn" id="btn-scry-bottom">置於牌組最下方</button>
-              </div>
-            </div>
-          </div>
-        `;
-        document.getElementById('btn-scry-top').addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: pr.playerIdx, answer: 'TOP' }));
-        document.getElementById('btn-scry-bottom').addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: pr.playerIdx, answer: 'BOTTOM' }));
-        return;
-      }
-    }
-
-    if (s.chain && canPlayerControl(s.chain.priorityPlayer) && !appState.pendingSupportTarget) {
-      const pi = s.chain.priorityPlayer;
-      const valid = engine.getActivatableSupports(pi, s.chain.trigger);
-      const triggerTitle =
-        s.chain.trigger === 'ATTACK'
-          ? '支援介入窗口 — 對手發動攻擊'
-          : s.chain.trigger === 'LAST_CHANCE'
-          ? '最終反擊窗口（Last Chance）'
-          : '支援介入連鎖窗口';
-
-      root.innerHTML = `
-        <div class="modal-backdrop">
-          <div class="modal-box">
-            <h2>${triggerTitle}</h2>
-            <p class="modal-hint">目前回應方：<strong>${engine.pName(pi)}</strong>（可用查克拉：${engine.getActiveChakraCount(pi)}）· 將由最後發動的支援倒序結算。</p>
-            ${
-              s.chain.links.length > 0
-                ? `<div class="chain-stack-list">
-                     ${s.chain.links
-                       .map(
-                         (l) =>
-                           `<div class="chain-link-item">
-                              <span><strong>Chain ${l.linkNo}</strong> — ${engine.pName(l.playerIdx)}：《${l.cardInst.def.nameZh}》【${l.cardInst.def.support.nameZh}】</span>
-                              <span>查克拉 ${l.cardInst.def.support.cost}</span>
-                            </div>`
-                       )
-                       .join('')}
-                   </div>`
-                : ''
-            }
-            ${
-              valid.length > 0
-                ? `<div class="modal-cards-grid">
-                     ${valid
-                       .map(
-                         (sup) =>
-                           `<div data-chain-sup="${sup.uid}">${NCG.renderCardHtml(sup.def, {
-                             compact: false,
-                             cardLang: lang,
-                             selectable: true,
-                             showCaption: true,
-                             badgeText: sup.sourceZone === 'hand' ? '手牌發動' : '覆蓋發動',
-                           })}</div>`
-                       )
-                       .join('')}
-                   </div>`
-                : `<p class="modal-hint">目前沒有可發動的支援卡。</p>`
-            }
-            <div class="modal-actions">
-              <button class="btn btn-dark" id="btn-chain-pass">不介入 / 結算連鎖</button>
-            </div>
-          </div>
-        </div>
-      `;
-
-      root.querySelectorAll('[data-chain-sup]').forEach((el) => {
-        const sup = valid.find((x) => x.uid === el.dataset.chainSup);
-        el.addEventListener('click', () => { if (sup) triggerSupportActivationFlow(pi, sup); });
-      });
-      document.getElementById('btn-chain-pass').addEventListener('click', () => dispatchAction('PASS_CHAIN', { playerIdx: pi }));
+      // SCRY_TOP_DECK & Chain Cut-In are handled cleanly in the Bottom-Right Dock (#center-strip) without blocking the board!
     }
   }
 

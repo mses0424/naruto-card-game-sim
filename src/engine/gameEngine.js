@@ -113,6 +113,8 @@
         winner: null,
         winReason: null,
         logs: [],
+        vfxSeq: 0,
+        lastVfxEvents: [],
       };
 
       // Draw 5 starting hand cards for each player
@@ -154,7 +156,13 @@
     }
 
     emitVfx(type, payload = {}) {
-      this.onVfx({ type, ...payload });
+      const ev = { type, ...payload };
+      if (this.state) {
+        this.state.vfxSeq = (this.state.vfxSeq || 0) + 1;
+        ev._seq = this.state.vfxSeq;
+        this.state.lastVfxEvents = [...(this.state.lastVfxEvents || []).slice(-7), ev];
+      }
+      this.onVfx(ev);
     }
 
     notify() {
@@ -343,6 +351,7 @@
         drawn.push(card);
       }
       if (!silent && drawn.length > 0) {
+        this.emitVfx('DRAW_CARDS', { playerIdx, count: drawn.length });
         this.log(`🃏 ${this.pName(playerIdx)} 抽了 ${drawn.length} 張牌（手牌 ${p.hand.length} / 牌組 ${p.deck.length}）。`);
       }
       return drawn;
@@ -1019,6 +1028,8 @@
         this.modifyLife(battle.defenderPlayer, -dmg, `${attacker.def.nameZh} 攻擊`);
         this.emitVfx('ATTACK_SLASH', {
           playerIdx: battle.attackerPlayer,
+          attackerUid: battle.attackerUid,
+          attackerKind: battle.attackerKind,
           targetPlayer: battle.defenderPlayer,
           targetKind: 'LEADER',
           amount: dmg,
@@ -1041,6 +1052,9 @@
         const hp = this.getEffectiveHp(targetUnit);
         this.emitVfx('ATTACK_SLASH', {
           playerIdx: battle.attackerPlayer,
+          attackerUid: battle.attackerUid,
+          attackerKind: battle.attackerKind,
+          targetPlayer: battle.defenderPlayer,
           targetUid: targetUnit.uid,
           targetKind: 'CHARACTER',
           amount: pow,
@@ -1063,6 +1077,9 @@
     modifyLife(playerIdx, delta, reason = '') {
       const leader = this.state.players[playerIdx].leader;
       leader.life = Math.max(0, leader.life + delta);
+      if (delta !== 0) {
+        this.emitVfx('LIFE_CHANGE', { playerIdx, delta, newLife: leader.life, reason });
+      }
       if (leader.life <= 0) {
         this.setWinner(1 - playerIdx, `${this.pName(playerIdx)} 領袖 LIFE 歸零（${reason}）！`);
       }
