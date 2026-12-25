@@ -1532,7 +1532,7 @@
     // Top mat (mirrored): Row3 -> Row2 -> Row1 (Characters facing center!)
     el.classList.toggle('is-active-mat', isMyTurn);
     el.innerHTML = `
-      <img class="mat-bg-img" src="assets/playmat/playmat_wide.jpg" alt="Playmat" />
+      <img class="mat-bg-img" src="assets/playmat/playmat_wide.jpg?v=2" alt="Playmat" />
       <div class="mat-veil"></div>
       <div class="mat-inner">
         ${isTop ? row3Html + row2Html + charRowHtml : charRowHtml + row2Html + row3Html}

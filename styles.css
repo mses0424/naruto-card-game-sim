@@ -706,13 +706,13 @@ body {
   font-weight: 600;
 }
 
-/* Row 1: Character Area (UNLIMITED cards, matching outer width & clean breathing room) */
+/* Row 1: Character Area (UNLIMITED cards, clean transparent frame over full-bleed playmat) */
 .char-row-unlimited {
   min-height: 0;
   height: 100%;
   padding: 3px 8px;
-  background: rgba(255, 252, 247, 0.56);
-  border: 1px dashed rgba(200, 173, 147, 0.8);
+  background: transparent;
+  border: 1px dashed rgba(176, 142, 112, 0.72);
   border-radius: 7px;
   display: flex;
   align-items: stretch;
@@ -726,14 +726,15 @@ body {
 
 .char-row-label {
   font-size: 9px;
-  font-weight: 700;
-  color: #6b5341;
+  font-weight: 800;
+  color: #5b4331;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.95);
   writing-mode: vertical-rl;
   letter-spacing: 1px;
   flex-shrink: 0;
   align-self: center;
   padding-right: 2px;
-  border-right: 1px solid #e2cbb4;
+  border-right: 1px solid rgba(188, 154, 124, 0.7);
 }
 
 .char-unit-cell {
@@ -753,7 +754,9 @@ body {
 
 .char-empty-hint {
   font-size: 11px;
-  color: #8c7564;
+  font-weight: 700;
+  color: #68503d;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.95);
   margin-left: 6px;
   align-self: center;
   user-select: none;
@@ -780,8 +783,8 @@ body {
   max-height: 100%;
   max-width: 100%;
   aspect-ratio: 63 / 88;
-  background: rgba(255, 252, 247, 0.72);
-  border: 1px dashed rgba(200, 173, 147, 0.85);
+  background: transparent;
+  border: 1px dashed rgba(176, 142, 112, 0.78);
   border-radius: 6px;
   padding: 0;
   display: flex;
@@ -806,8 +809,9 @@ body {
 
 .slot-cell-label {
   font-size: 10px;
-  font-weight: 700;
-  color: #7c6553;
+  font-weight: 800;
+  color: #5b4331;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.95);
   white-space: nowrap;
 }
 
@@ -883,15 +887,15 @@ body {
   opacity: 0.65;
 }
 
-/* Deck & Trash piles — fill entire slot! */
+/* Deck & Trash piles — fill entire slot cleanly with zero cloudy box */
 .pile-box {
   height: 100%;
   width: 100%;
   border-radius: 5px;
   overflow: hidden;
   position: relative;
-  border: 1.5px solid #c9b098;
-  background: rgba(255, 253, 249, 0.85);
+  border: 1px dashed rgba(176, 142, 112, 0.78);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
