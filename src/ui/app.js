@@ -185,7 +185,7 @@
       onGuestDeck: (deck) => {
         appState.guestReceivedDeck = deck;
       },
-      onPeerConnected: ({ role, rulesetId }) => {
+      onPeerConnected: ({ role, roomCode, rulesetId, opponent }) => {
         if (rulesetId && NCG.RULESETS[rulesetId]) {
           appState.rulesetId = rulesetId;
           const sel = document.getElementById('ruleset-select');
@@ -196,6 +196,25 @@
         if (role === 'HOST') startOnlineHostMatch();
         switchTab('arena');
         renderSocialToasts();
+
+        if (typeof NCG.playMatchFoundAnim === 'function') {
+          const myDeck = getDeckConfig(appState.p0DeckId);
+          const myProf = net ? net.getProfile() : { nickname: '我方' };
+          const oppName = (opponent && opponent.nickname) || (net && net.opponentMeta && net.opponentMeta.nickname) || '線上對手';
+          const oppLeaderId =
+            (opponent && opponent.leaderId) ||
+            (net && net.opponentMeta && net.opponentMeta.leaderId) ||
+            (role === 'HOST' && appState.guestReceivedDeck && appState.guestReceivedDeck.leaderId) ||
+            'N-012';
+          NCG.playMatchFoundAnim({
+            myName: myProf.nickname,
+            myLeaderId: (myDeck && myDeck.leaderId) || 'N-001',
+            oppName,
+            oppLeaderId,
+            roomCode: roomCode || (net && net.roomCode) || '',
+            cardLang: appState.cardLang,
+          });
+        }
       },
       onStateSync: (remoteState) => {
         appState.mode = 'ONLINE_PVP';
@@ -835,10 +854,17 @@
               ${
                 searching
                   ? `<div class="qm-searching-box">
-                       <div>
-                         <strong style="color:#8c3d15;">${t('qmSearching')}</strong>
-                         <div style="font-size:12px;color:var(--muted);margin-top:3px;">
-                           ${appState.queueState.message || ''} · <span id="qm-timer-text">${t('qmWaitingSec', { s: appState.queueElapsedSec })}</span>
+                       <div class="qm-searching-left">
+                         <div class="qm-radar-wrap">
+                           <span class="qm-radar-ring"></span>
+                           <span class="qm-radar-ring ring2"></span>
+                           <img src="${leaderDef.image}" alt="${cardName(leaderDef)}" />
+                         </div>
+                         <div>
+                           <strong style="color:#8f3710;font-size:13.5px;">${t('qmSearching')}</strong>
+                           <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+                             ${appState.queueState.message || ''} · <span id="qm-timer-text">${t('qmWaitingSec', { s: appState.queueElapsedSec })}</span>
+                           </div>
                          </div>
                        </div>
                        <button class="btn btn-danger" id="btn-cancel-qm">${t('qmCancel')}</button>

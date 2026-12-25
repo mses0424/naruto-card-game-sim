@@ -231,6 +231,51 @@
     setTimeout(() => popup.remove(), 1780);
   }
 
+  /**
+   * Epic Match-Found VS Clash Intro Overlay (1.9s, non-blocking)
+   * Slides in both players' Leader cards + names + VS seal emblem when an online match connects!
+   */
+  NCG.playMatchFoundAnim = function playMatchFoundAnim({
+    myName = 'You',
+    myLeaderId = 'N-001',
+    oppName = 'Opponent',
+    oppLeaderId = 'N-012',
+    roomCode = '',
+    cardLang = 'en',
+  } = {}) {
+    const layer = getLayer();
+    layer.querySelectorAll('.anim-vs-overlay').forEach((n) => n.remove());
+
+    const titleText = tr('animMatchFound', null, 'Match Found! Duel Start!');
+    const roomText = roomCode ? tr('animRoomLabel', { code: roomCode }, `Room ${roomCode}`) : '';
+
+    const overlay = document.createElement('div');
+    overlay.className = 'anim-vs-overlay';
+    overlay.innerHTML = `
+      <div class="anim-vs-stage">
+        <div class="anim-vs-side vs-left">
+          <div class="anim-vs-card">
+            <img src="assets/cards/${cardLang}/${myLeaderId}.webp" alt="${myName}" />
+          </div>
+          <div class="anim-vs-name">${myName}</div>
+        </div>
+        <div class="anim-vs-center">
+          <div class="anim-vs-badge">VS</div>
+          <div class="anim-vs-title">${titleText}</div>
+          ${roomText ? `<div class="anim-vs-room">${roomText}</div>` : ''}
+        </div>
+        <div class="anim-vs-side vs-right">
+          <div class="anim-vs-card">
+            <img src="assets/cards/${cardLang}/${oppLeaderId}.webp" alt="${oppName}" />
+          </div>
+          <div class="anim-vs-name">${oppName}</div>
+        </div>
+      </div>
+    `;
+    layer.appendChild(overlay);
+    setTimeout(() => overlay.remove(), 1950);
+  };
+
   NCG.playBattleAnim = function playBattleAnim(event, { activeHandIdx = 0, topIdx = 1, cardLang = 'en' } = {}) {
     if (!event || !event.type) return;
     // Defer 1 frame so freshly rendered DOM nodes (e.g. summoned character) exist with final coordinates
