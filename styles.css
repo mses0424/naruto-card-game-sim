@@ -446,29 +446,41 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding-right: 2px;
+  gap: 0;
+  padding-right: 3px;
   font-size: 11.5px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 
 .chat-msg {
-  background: var(--bg-warm);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 5px 7px;
-  line-height: 1.38;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid #f4ebe1;
+  border-radius: 0;
+  padding: 3.5px 2px;
+  line-height: 1.42;
+  color: #544235;
   word-break: break-word;
 }
 
+.chat-msg:last-child {
+  border-bottom: none;
+}
+
 .chat-msg.is-player-chat {
-  background: #fff7ed;
-  border-color: #f3c49f;
+  background: #fdf6ee;
+  border-radius: 5px;
+  padding: 4px 6px;
+  margin: 2px 0;
+  border-bottom: none;
+  color: var(--text);
 }
 
 .chat-sender {
-  font-weight: 800;
-  color: #9a4a1c;
-  margin-right: 4px;
+  font-weight: 700;
+  color: #9a6845;
+  margin-right: 5px;
 }
 
 .chat-input-bar {

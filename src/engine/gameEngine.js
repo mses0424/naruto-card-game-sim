@@ -146,11 +146,16 @@
 
     log(msg) {
       if (!this.state) return;
+      // Strip decorative emojis for clean, minimalist battle logs
+      const cleanText = String(msg || '')
+        .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '')
+        .replace(/^\s+/, '')
+        .replace(/\s{2,}/g, ' ');
       this.state.logs.unshift({
         id: nextUid('log'),
         turn: this.state.turnNumber,
         phase: this.state.phase,
-        text: msg,
+        text: cleanText,
       });
       if (this.state.logs.length > 120) this.state.logs.pop();
     }
@@ -264,7 +269,7 @@
         u.cannotAttackNextTurn = false;
       });
 
-      this.log(`🌅 === 第 ${this.state.turnNumber} 回合：${this.pName(playerIdx)} ===`);
+      this.log(`— 第 ${this.state.turnNumber} 回合：${this.pName(playerIdx)} —`);
 
       // 2. DRAW PHASE
       this.state.phase = NCG.PHASES.DRAW;
