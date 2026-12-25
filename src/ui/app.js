@@ -988,7 +988,7 @@
     el.innerHTML = `
       <div class="left-section-head">
         <strong>${oppPlayer.name} 手牌</strong>
-        <span>背面隱藏 · ${oppPlayer.hand.length} 張</span>
+        <span>${oppPlayer.hand.length} 張</span>
       </div>
       <div class="opp-hand-strip">
         ${
@@ -1061,7 +1061,7 @@
     });
   }
 
-  // ---- LEFT BOTTOM: Scrollable & Selectable Player Hand ----
+  // ---- LEFT BOTTOM: Single-Row Overlapping Horizontal Player Hand (No vertical scroll!) ----
   function renderLeftPlayerHand(playerIdx) {
     const s = engine.state;
     const p = s.players[playerIdx];
@@ -1084,59 +1084,82 @@
         : []
     );
 
+    // Ensure selectedHandUid still exists in current hand
+    let pickedCard = p.hand.find((c) => c.uid === appState.selectedHandUid) || null;
+    if (!pickedCard && appState.selectedHandUid) {
+      appState.selectedHandUid = null;
+    }
+
+    // Dynamic horizontal overlap so 5~10+ cards all fit neatly in a single horizontal row!
+    const count = p.hand.length;
+    const overlapPx = count <= 4 ? 6 : count <= 6 ? -18 : count <= 8 ? -32 : -44;
+
+    let actionBarHtml = `<div class="hand-action-bar empty">點選上方任一張手牌進行操作（登場／覆蓋／發動）</div>`;
+    if (pickedCard) {
+      const isEx = pickedCard.def.type === 'EX_CHARACTER';
+      const canNorm = canAct && engine.canNormalSummon(playerIdx, pickedCard.uid);
+      const canEx = canAct && engine.canExSummon(playerIdx, pickedCard.uid);
+      const canSet = canAct && engine.canSetSupport(playerIdx, pickedCard.uid);
+      const canPlaySupFromHand = handActivatableIds.has(pickedCard.uid);
+      actionBarHtml = `
+        <div class="hand-action-bar active">
+          <span class="hand-picked-name" title="${pickedCard.def.nameZh}">${pickedCard.def.nameZh}</span>
+          <div class="hand-action-btns">
+            ${
+              isEx
+                ? `<button class="btn btn-primary" data-ex-summon="${pickedCard.uid}" ${canEx ? '' : 'disabled'}>EX登場</button>`
+                : `<button class="btn btn-green" data-norm-summon="${pickedCard.uid}" ${canNorm ? '' : 'disabled'}>登場</button>`
+            }
+            ${
+              pickedCard.def.support
+                ? `<button class="btn btn-blue" data-set-support="${pickedCard.uid}" ${canSet ? '' : 'disabled'}>覆蓋</button>`
+                : ''
+            }
+            ${
+              canPlaySupFromHand
+                ? `<button class="btn btn-cyan" data-hand-support="${pickedCard.uid}">發動</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    }
+
     tray.innerHTML = `
       <div class="left-section-head">
-        <strong>${p.name} 手牌（${p.hand.length}）</strong>
-        <span>可滑動／點選</span>
+        <strong>${p.name} 手牌</strong>
+        <span>${p.hand.length} 張</span>
       </div>
-      <div class="hand-scroll-grid" id="hand-scroll-grid">
+      <div class="hand-fan-row" id="hand-scroll-grid" style="--hand-gap:${overlapPx}px;">
         ${p.hand
-          .map((card) => {
+          .map((card, i) => {
             const isEx = card.def.type === 'EX_CHARACTER';
             const canNorm = canAct && engine.canNormalSummon(playerIdx, card.uid);
             const canEx = canAct && engine.canExSummon(playerIdx, card.uid);
-            const canSet = canAct && engine.canSetSupport(playerIdx, card.uid);
             const canPlaySupFromHand = handActivatableIds.has(card.uid);
             const isPicked = appState.selectedHandUid === card.uid;
 
             return `
-              <div class="hand-card-wrap ${isPicked ? 'is-picked' : ''}" data-hand-uid="${card.uid}">
+              <div class="hand-fan-card ${isPicked ? 'is-picked' : ''}" data-hand-uid="${card.uid}" style="z-index:${isPicked ? 50 : i + 1};">
                 ${NCG.renderCardHtml(card.def, {
                   compact: false,
                   cardLang: lang,
                   selected: isPicked,
                   selectable: canNorm || canEx || canPlaySupFromHand,
                 })}
-                <div class="hand-card-actions">
-                  ${
-                    isEx
-                      ? `<button class="btn btn-primary" data-ex-summon="${card.uid}" ${canEx ? '' : 'disabled'}>EX登場</button>`
-                      : `<button class="btn btn-green" data-norm-summon="${card.uid}" ${canNorm ? '' : 'disabled'}>登場</button>`
-                  }
-                  ${
-                    card.def.support
-                      ? `<button class="btn btn-blue" data-set-support="${card.uid}" ${canSet ? '' : 'disabled'}>覆蓋</button>`
-                      : ''
-                  }
-                  ${
-                    canPlaySupFromHand
-                      ? `<button class="btn btn-cyan" data-hand-support="${card.uid}">發動</button>`
-                      : ''
-                  }
-                </div>
               </div>
             `;
           })
           .join('')}
       </div>
+      ${actionBarHtml}
     `;
 
     tray.querySelectorAll('[data-hand-uid]').forEach((wrap) => {
       const c = p.hand.find((x) => x.uid === wrap.dataset.handUid);
       if (!c) return;
       bindCardHover(wrap, c.def);
-      wrap.addEventListener('click', (ev) => {
-        if (ev.target.closest('button')) return;
+      wrap.addEventListener('click', () => {
         const already = appState.selectedHandUid === c.uid;
         appState.selectedHandUid = already ? null : c.uid;
         appState.pinnedCard = already ? null : c.def;
@@ -1268,7 +1291,7 @@
               `;
             })
             .join('')
-        : `<span class="char-empty-hint">角色區（不限張數）— 從左側手牌點「登場」召喚角色</span>`;
+        : `<span class="char-empty-hint">角色區（不限張數）</span>`;
 
     const charRowHtml = `
       <div class="char-row-unlimited">
@@ -1291,14 +1314,12 @@
     const setSupportCellsHtml = Array.from({ length: 5 }, (_, idx) => {
       const sup = player.supports[idx];
       if (!sup) {
-        return `<div class="slot-cell"><span class="slot-cell-label">覆蓋區 ${idx + 1}</span></div>`;
+        return `<div class="slot-cell empty-slot"><span class="slot-cell-label">覆蓋 ${idx + 1}</span></div>`;
       }
       const canAct = canControl && !sup.hidden && activatableSupportIds.has(sup.uid);
-      // STRICT PRIVACY: Always render pure face-down card back on the mat (NO card name printed on mat).
-      // Only the owner can hover their own face-down card to reveal it in the Right Preview Pane!
+      // STRICT PRIVACY: Pure face-down card back fills entire slot; hover reveals ONLY to owner.
       return `
-        <div class="slot-cell" data-support-uid="${sup.uid}" data-owner="${player.idx}">
-          <span class="slot-cell-label">${canAct ? '可發動' : '覆蓋中'}</span>
+        <div class="slot-cell filled-slot" data-support-uid="${sup.uid}" data-owner="${player.idx}">
           <div class="slot-card-frame">
             ${NCG.renderCardHtml(sup.def || { id: 'HIDDEN' }, {
               compact: true,
@@ -1325,8 +1346,7 @@
     const canRecover = canControl && engine.canLeaderRecover(player.idx);
 
     const leaderCellHtml = `
-      <div class="slot-cell">
-        <span class="slot-cell-label">Leader</span>
+      <div class="slot-cell filled-slot leader-slot">
         <div class="slot-card-frame" data-leader-owner="${player.idx}">
           ${NCG.renderCardHtml(player.leader.def, {
             compact: true,
@@ -1349,9 +1369,8 @@
     `;
 
     const deckCellHtml = `
-      <div class="slot-cell">
-        <span class="slot-cell-label">牌組</span>
-        <div class="pile-box" title="主牌組（剩餘 0 張即敗北）">
+      <div class="slot-cell filled-slot">
+        <div class="pile-box" title="主牌組（剩餘 ${player.deck.length} 張）">
           <img src="assets/cards/card_back_main.svg" alt="Deck Card Back" />
           <span class="pile-count-badge">${player.deck.length}</span>
         </div>
@@ -1364,8 +1383,7 @@
     const chakraCellsHtml = player.chakra
       .map(
         (c, i) => `
-          <div class="slot-cell row3-cell" data-chakra-id="C-001" data-chakra-up="${c.faceUp ? '1' : '0'}">
-            <span class="slot-cell-label">查克拉 ${i + 1}</span>
+          <div class="slot-cell filled-slot row3-cell" data-chakra-id="C-001" data-chakra-up="${c.faceUp ? '1' : '0'}" title="查克拉 ${i + 1}（${c.faceUp ? '可用' : '已消耗'}）">
             <div class="slot-card-frame">
               <div class="ncg-card compact">
                 <div class="card-img-frame">
@@ -1379,9 +1397,8 @@
       .join('');
 
     const summonCellHtml = `
-      <div class="slot-cell row3-cell">
-        <span class="slot-cell-label">登場卡 (${player.summonCardRested ? '橫置' : '直立'})</span>
-        <div class="summon-img-box ${player.summonCardRested ? 'is-rested' : ''}" data-summon-inspect="S-001" title="登場卡：橫置以從手牌通常登場 1 張非 EX 角色">
+      <div class="slot-cell filled-slot row3-cell">
+        <div class="summon-img-box ${player.summonCardRested ? 'is-rested' : ''}" data-summon-inspect="S-001" title="登場卡（${player.summonCardRested ? '已橫置' : '可用'}）">
           <img src="assets/cards/${lang}/S-001.webp" alt="S-001 登場卡" />
         </div>
       </div>
@@ -1389,13 +1406,12 @@
 
     const topTrashCard = player.trash.length > 0 ? player.trash[player.trash.length - 1] : null;
     const trashCellHtml = `
-      <div class="slot-cell row3-cell">
-        <span class="slot-cell-label">廢棄區</span>
-        <div class="pile-box" data-open-trash="${player.idx}" data-trash-top-id="${topTrashCard ? topTrashCard.def.id : ''}" title="點擊檢視全部廢棄區卡牌">
+      <div class="slot-cell ${topTrashCard ? 'filled-slot' : 'empty-slot'} row3-cell">
+        <div class="pile-box" data-open-trash="${player.idx}" data-trash-top-id="${topTrashCard ? topTrashCard.def.id : ''}" title="廢棄區（點擊檢視全部 ${player.trash.length} 張）">
           ${
             topTrashCard
               ? `<img src="assets/cards/${lang}/${topTrashCard.def.id}.webp" alt="${topTrashCard.def.nameZh}" />`
-              : `<span style="font-size:10px;color:var(--muted);">空</span>`
+              : `<span class="slot-cell-label">廢棄區</span>`
           }
           <span class="pile-count-badge">${player.trash.length}</span>
         </div>
@@ -1404,31 +1420,15 @@
 
     const row3Html = `<div class="mat-7col-row">${chakraCellsHtml}${summonCellHtml}${trashCellHtml}</div>`;
 
-    const hudHtml = `
-      <div class="mat-hud ${isMyTurn ? 'active-turn' : ''}">
-        <div class="hud-identity">
-          <strong>${player.name}</strong>
-          <span class="life-meter">LIFE ${player.leader.life} / ${player.leader.maxLife}</span>
-          ${player.chakraLockedTurns > 0 ? `<span class="card-tag tag-lock">查克拉封印</span>` : ''}
-        </div>
-        <div class="zone-counts">
-          <span>查克拉 ${activeChakra}/5</span>
-          <span>登場卡：${player.summonCardRested ? '已橫置' : '可用'}</span>
-          <span>覆蓋 ${player.supports.length}/5</span>
-          <span>牌組 ${player.deck.length}</span>
-          <span>廢棄 ${player.trash.length}</span>
-        </div>
-      </div>
-    `;
-
-    // Assemble the single playmat with its own background playmat image
-    // Bottom mat: Row1 (Characters) -> Row2 (5 Set + Leader + Deck) -> Row3 (5 Chakra + 1 Summon + Trash) -> HUD
-    // Top mat (mirrored): HUD -> Row3 (5 Chakra + 1 Summon + Trash) -> Row2 (5 Set + Leader + Deck) -> Row1 (Characters facing center!)
+    // Pure 3-row playmat (HUD strip removed per user request for larger full-slot cards!)
+    // Bottom mat: Row1 (Characters) -> Row2 (5 Set + Leader + Deck) -> Row3 (5 Chakra + 1 Summon + Trash)
+    // Top mat (mirrored): Row3 -> Row2 -> Row1 (Characters facing center!)
+    el.classList.toggle('is-active-mat', isMyTurn);
     el.innerHTML = `
       <img class="mat-bg-img" src="assets/playmat/playmat_wide.jpg" alt="Playmat" />
       <div class="mat-veil"></div>
       <div class="mat-inner">
-        ${isTop ? hudHtml + row3Html + row2Html + charRowHtml : charRowHtml + row2Html + row3Html + hudHtml}
+        ${isTop ? row3Html + row2Html + charRowHtml : charRowHtml + row2Html + row3Html}
       </div>
     `;
 
@@ -1533,11 +1533,19 @@
         ? `<span class="phase-pill">自我對戰</span>`
         : `<span class="phase-pill">對戰 AI</span>`;
 
+    const { topIdx, bottomIdx } = getPerspectivePlayers();
+    const topP = s.players[topIdx];
+    const botP = s.players[bottomIdx];
+
     strip.innerHTML = `
       <div class="turn-badge">
         <span>第 ${s.turnNumber} 回合</span>
         <span class="phase-pill">${NCG.PHASE_LABELS[s.phase] || s.phase}</span>
         ${modeBadge}
+      </div>
+      <div class="right-life-bar">
+        <span class="life-chip ${s.activePlayer === bottomIdx ? 'is-turn' : ''}">我方 ♥${botP.leader.life}</span>
+        <span class="life-chip opp ${s.activePlayer === topIdx ? 'is-turn' : ''}">對手 ♥${topP.leader.life}</span>
       </div>
       <div class="action-hint">${hintText}</div>
       <div class="center-actions">

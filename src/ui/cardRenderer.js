@@ -45,29 +45,27 @@
     const imgSrc = `assets/cards/${lang}/${def.id}.webp`;
     const displayName = lang === 'en' ? def.name : def.nameJa || def.nameZh;
 
-    const tags = [];
-    if (badgeText) tags.push(`<span class="card-tag tag-neutral">${badgeText}</span>`);
-    if (hasRush && unitState) tags.push(`<span class="card-tag tag-rush">疾走</span>`);
-    if (unitState && unitState.cannotAttackThisTurn) tags.push(`<span class="card-tag tag-lock">封鎖</span>`);
-    if (unitState && unitState.supportImmuneThisTurn) tags.push(`<span class="card-tag tag-shield">免疫</span>`);
-    if (unitState && unitState.effectsNegated) tags.push(`<span class="card-tag tag-muted">無效</span>`);
-    if (unitState && unitState.summonedThisTurn && !hasRush) tags.push(`<span class="card-tag tag-muted">召喚醉</span>`);
-
-    // Live battlefield stat overlay (only shown when unit is on the board with dynamic state)
+    // Keep top printed numbers (DMG / POW / HP) 100% unobstructed;
+    // never show "召喚醉" over card artwork. Show only compact bottom-corner badges when needed.
     const liveStats = [];
+    if (badgeText) liveStats.push(`<span class="card-stat-pill">${badgeText}</span>`);
+    if (unitState && unitState.cannotAttackThisTurn) liveStats.push(`<span class="card-stat-pill stat-dmg">封鎖</span>`);
+    if (unitState && unitState.supportImmuneThisTurn) liveStats.push(`<span class="card-stat-pill stat-buff">免疫</span>`);
+    if (unitState && unitState.effectsNegated) liveStats.push(`<span class="card-stat-pill">無效</span>`);
+
     if (unitState && isLeader) {
-      liveStats.push(`<span class="live-pill live-life">LIFE ${life}</span>`);
+      liveStats.push(`<span class="card-stat-pill stat-life">♥${life}</span>`);
     }
     if (unitState && !isLeader && hp !== undefined) {
       const curHp = Math.max(0, hp - (unitState.damage || 0));
       if (unitState.damage > 0) {
-        liveStats.push(`<span class="live-pill live-dmg">HP ${curHp}/${hp}</span>`);
+        liveStats.push(`<span class="card-stat-pill stat-dmg">HP ${curHp}</span>`);
       }
       if (effectivePow !== null && effectivePow !== basePow) {
-        liveStats.push(`<span class="live-pill live-buff">POW ${pow}</span>`);
+        liveStats.push(`<span class="card-stat-pill stat-buff">P${pow}</span>`);
       }
       if (effectiveDmg !== null && effectiveDmg !== baseDmg) {
-        liveStats.push(`<span class="live-pill live-buff">DMG ${dmg}</span>`);
+        liveStats.push(`<span class="card-stat-pill stat-buff">D${dmg}</span>`);
       }
     }
 
@@ -75,7 +73,6 @@
       <div class="ncg-card ${compact ? 'compact' : ''} ${restedClass} ${selectable ? 'selectable' : ''} ${selected ? 'selected' : ''} ${clickableAttack ? 'can-attack' : ''}">
         <div class="card-img-frame">
           <img class="card-official-img" src="${imgSrc}" alt="${def.id} ${def.nameZh}" loading="lazy" />
-          ${tags.length ? `<div class="card-tags-overlay">${tags.join('')}</div>` : ''}
           ${liveStats.length ? `<div class="card-live-overlay">${liveStats.join('')}</div>` : ''}
         </div>
         ${
