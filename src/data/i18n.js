@@ -10,8 +10,8 @@
 
   const STRINGS = {
     zh: {
-      pageTitle: '火影忍者卡牌模擬器 — NARUTO CARD GAME',
-      brandTitle: '火影卡牌模擬器',
+      pageTitle: 'narutosim',
+      brandTitle: 'narutosim',
       navHub: '首頁大廳',
       navArena: '對戰桌面',
       navSolo: '自我對戰',
@@ -64,7 +64,7 @@
       publicRoomsCount: '公開房間：{n} 間',
 
       // Quick Match & Practice
-      qmTitle: '⚡ 隨機配對對戰（Quick Match）',
+      qmTitle: '隨機配對對戰（Quick Match）',
       qmSameRule: '配對相同規則 ({rule})',
       qmAnyRule: '不限規則（最快配對）',
       qmSearching: '🔍 正在配對線上忍界對手...',
@@ -87,7 +87,7 @@
       tileRulesSub: '最新官方完整規則',
 
       // Public Lobby
-      lobbyTitle: '🌐 公開對戰大廳（Public Lobby）',
+      lobbyTitle: '公開對戰大廳（Public Lobby）',
       lobbyRefresh: '重新整理大廳',
       lobbyRefreshed: '已重新整理公開大廳列表',
       roomTitlePlaceholder: '房間標題（選填，例如：新手切磋歡迎）',
@@ -112,7 +112,7 @@
       wsConnectingNotice: '正在連線至大廳伺服器：{url}',
 
       // Friends
-      friendsTitle: '🤝 好友名單與直接挑戰',
+      friendsTitle: '好友名單與直接挑戰',
       addNewFriend: '加入新好友',
       friendIdPlaceholder: '輸入對方好友代碼（例如 NCG-A7K2）',
       addFriendBtn: '+ 加好友',
@@ -336,8 +336,8 @@
     },
 
     ja: {
-      pageTitle: 'NARUTOカードゲーム オンラインシミュレーター',
-      brandTitle: 'NARUTOカード対戦',
+      pageTitle: 'narutosim',
+      brandTitle: 'narutosim',
       navHub: 'ロビー',
       navArena: '対戦卓',
       navSolo: '一人回し',
@@ -387,7 +387,7 @@
       onlinePlayers: 'オンライン：{n} 人',
       publicRoomsCount: '公開ルーム：{n} 件',
 
-      qmTitle: '⚡ ランダムマッチ（Quick Match）',
+      qmTitle: 'ランダムマッチ（Quick Match）',
       qmSameRule: '同ルールで対戦 ({rule})',
       qmAnyRule: 'ルール不問（最速マッチ）',
       qmSearching: '🔍 対戦相手を検索しています...',
@@ -409,7 +409,7 @@
       tileRulesTitle: 'ルール説明',
       tileRulesSub: '最新の公式ルール一覧',
 
-      lobbyTitle: '🌐 公開対戦ロビー（Public Lobby）',
+      lobbyTitle: '公開対戦ロビー（Public Lobby）',
       lobbyRefresh: 'ロビー更新',
       lobbyRefreshed: '公開ロビーを更新しました',
       roomTitlePlaceholder: 'ルーム名（任意・例：初心者歓迎！）',
@@ -433,7 +433,7 @@
       wsConnectBtn: '接続',
       wsConnectingNotice: 'サーバーへ接続中：{url}',
 
-      friendsTitle: '🤝 フレンドリスト＆直接対戦',
+      friendsTitle: 'フレンドリスト＆直接対戦',
       addNewFriend: 'フレンド追加',
       friendIdPlaceholder: '相手のフレンドIDを入力（例：NCG-A7K2）',
       addFriendBtn: '+ 追加',
@@ -650,8 +650,8 @@
     },
 
     en: {
-      pageTitle: 'NARUTO CARD GAME — Online Simulator',
-      brandTitle: 'NARUTO Card Sim',
+      pageTitle: 'narutosim',
+      brandTitle: 'narutosim',
       navHub: 'Lobby',
       navArena: 'Duel Table',
       navSolo: 'Solo 2P',
@@ -701,7 +701,7 @@
       onlinePlayers: 'Online: {n}',
       publicRoomsCount: 'Public Rooms: {n}',
 
-      qmTitle: '⚡ Quick Match (Random Matchmaking)',
+      qmTitle: 'Quick Match (Random Matchmaking)',
       qmSameRule: 'Same Ruleset ({rule})',
       qmAnyRule: 'Any Ruleset (Fastest)',
       qmSearching: '🔍 Searching for an online opponent...',
@@ -723,7 +723,7 @@
       tileRulesTitle: 'Official Rules',
       tileRulesSub: 'Complete Bandai rules guide',
 
-      lobbyTitle: '🌐 Public Room Lobby',
+      lobbyTitle: 'Public Room Lobby',
       lobbyRefresh: 'Refresh Lobby',
       lobbyRefreshed: 'Public lobby refreshed',
       roomTitlePlaceholder: 'Room title (optional, e.g. Casual Match)',
@@ -747,7 +747,7 @@
       wsConnectBtn: 'Connect',
       wsConnectingNotice: 'Connecting to lobby server: {url}',
 
-      friendsTitle: '🤝 Friends & Direct Challenge',
+      friendsTitle: 'Friends & Direct Challenge',
       addNewFriend: 'Add Friend',
       friendIdPlaceholder: 'Enter Friend ID (e.g. NCG-A7K2)',
       addFriendBtn: '+ Add',

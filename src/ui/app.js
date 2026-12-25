@@ -878,20 +878,22 @@
 
     el.innerHTML = `
       <div class="hub-shell">
-        <!-- HERO BANNER: Official NARUTO Logo + Shinobi Identity + Rivals Deck Showcase -->
+        <!-- EDITORIAL HERO STAGE (Open, borderless, zero logo clutter) -->
         <section class="hub-welcome hub-hero-shinobi">
           <div class="hub-hero-left">
-            <div class="hub-logo-row">
-              <img class="hub-official-logo" src="assets/cards/ncg_logo.webp" alt="NARUTO CARD GAME" />
+            <div class="hub-eyebrow-row">
+              <span class="hub-eyebrow">NARUTO CARD GAME SIMULATOR</span>
+              <span class="hub-eyebrow-dot">·</span>
               <span class="hub-edition-chip">${appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con 2026' : 'Jump Festa 2027'}</span>
             </div>
-            <h2>${t('hubTitle')}</h2>
-            <p>${t('hubSubtitle')}</p>
+            <h2 class="hub-display-title">naruto<span>sim</span></h2>
+            <p class="hub-hero-sub">${t('hubSubtitle')}</p>
             <div class="profile-bar">
               <span class="profile-badge">${t('myFriendId')}<strong id="my-friend-id">${profile.playerId}</strong></span>
-              <button class="btn" id="btn-copy-my-id" style="padding:4px 10px;">${t('copyCode')}</button>
+              <button class="btn btn-ghost" id="btn-copy-my-id">${t('copyCode')}</button>
+              <span class="profile-divider"></span>
               <input class="text-input profile-nick-input" id="input-player-nick" value="${profile.nickname}" placeholder="${t('nickPlaceholder')}" maxlength="20" />
-              <button class="btn btn-warm" id="btn-save-nick" style="padding:4px 11px;">${t('updateNick')}</button>
+              <button class="btn btn-warm" id="btn-save-nick" style="padding:5px 12px;">${t('updateNick')}</button>
             </div>
             <div id="lobby-live-stats" class="lobby-live-stats"></div>
           </div>
@@ -918,12 +920,12 @@
           </div>
         </section>
 
-        <!-- ROW 2: 3 PRIMARY PLAY MODE CARDS (Clean Above-the-Fold Entry into Dedicated Duel Page) -->
+        <!-- ROW 2: OPEN 3-COLUMN EDITORIAL PLAY MODES -->
         <section class="hub-modes-3col">
           <!-- MODE 1: RANDOM MATCHMAKING -->
           <div class="mode-card mode-card-featured">
             <div class="mode-card-top">
-              <span class="mode-emblem emblem-vermilion">${svgShuriken}</span>
+              <span class="mode-num">01</span>
               <span class="mode-tag tag-featured">${t('hubModesBadgeQm')}</span>
               <select id="qm-rule-mode" class="select-ctrl mode-rule-select">
                 <option value="SAME" ${appState.queueRulesetMode === 'SAME' ? 'selected' : ''}>${t('qmSameRule', { rule: appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con' : 'JF 2027' })}</option>
@@ -959,7 +961,7 @@
           <!-- MODE 2: SOLO PRACTICE -->
           <div class="mode-card">
             <div class="mode-card-top">
-              <span class="mode-emblem emblem-scroll">${svgScroll}</span>
+              <span class="mode-num">02</span>
               <span class="mode-tag">${t('hubModesBadgeSolo')}</span>
             </div>
             <h3>${t('soloTitle')}</h3>
@@ -972,7 +974,7 @@
           <!-- MODE 3: SINGLE PLAYER VS AI -->
           <div class="mode-card">
             <div class="mode-card-top">
-              <span class="mode-emblem emblem-indigo">${svgCrest}</span>
+              <span class="mode-num">03</span>
               <span class="mode-tag">${t('hubModesBadgeAi')}</span>
             </div>
             <h3>${t('aiTitle')}</h3>
@@ -983,13 +985,13 @@
           </div>
         </section>
 
-        <!-- ROW 3: PUBLIC LOBBY + FRIENDS SYSTEM -->
+        <!-- ROW 3: OPEN HAIRLINE-SEPARATED PUBLIC LOBBY & FRIENDS -->
         <section class="hub-two-col">
           <!-- LEFT: PUBLIC ROOM LOBBY -->
           <div class="warm-panel">
             <div class="warm-panel-title">
-              <span class="panel-title-with-icon">${svgKonoha}<span>${t('lobbyTitle')}</span></span>
-              <button class="btn" id="btn-refresh-lobby" style="padding:4px 10px;">${t('lobbyRefresh')}</button>
+              <span>${t('lobbyTitle')}</span>
+              <button class="btn btn-ghost" id="btn-refresh-lobby">${t('lobbyRefresh')}</button>
             </div>
 
             <div class="room-block">
@@ -1016,7 +1018,7 @@
 
             <div id="public-rooms-list" class="public-rooms-list"></div>
 
-            <div class="room-block" style="margin-top:2px;">
+            <div class="room-block room-join-strip">
               <div class="room-input-row">
                 <input class="text-input" id="lobby-join-code" placeholder="${t('joinCodePlaceholder')}" value="${appState.joinRoomInput}" />
                 <button class="btn btn-dark" id="lobby-btn-join">${t('joinByCodeBtn')}</button>
@@ -1034,11 +1036,10 @@
           <!-- RIGHT: FRIENDS SYSTEM -->
           <div class="warm-panel">
             <div class="warm-panel-title">
-              <span class="panel-title-with-icon">${svgKonoha}<span>${t('friendsTitle')}</span></span>
+              <span>${t('friendsTitle')}</span>
             </div>
             <div class="room-block">
-              <h4>${t('addNewFriend')}</h4>
-              <div style="display:flex;flex-direction:column;gap:6px;">
+              <div style="display:flex;flex-direction:column;gap:7px;">
                 <div class="room-input-row">
                   <input class="text-input" id="friend-add-id" placeholder="${t('friendIdPlaceholder')}" value="${appState.friendIdInput}" />
                   <button class="btn btn-primary" id="btn-add-friend">${t('addFriendBtn')}</button>
@@ -1050,26 +1051,26 @@
           </div>
         </section>
 
-        <!-- ROW 4: QUICK UTILITY TILES -->
+        <!-- ROW 4: OPEN EDITORIAL UTILITY STRIP -->
         <section class="hub-quick-links">
           <button class="quick-tile" id="hub-open-gallery">
             <div class="quick-tile-top">
-              <span class="quick-tile-icon">${svgScroll}</span>
               <strong>${t('tileGalleryTitle')}</strong>
+              <span class="quick-tile-arrow">→</span>
             </div>
             <span>${t('tileGallerySub')}</span>
           </button>
           <button class="quick-tile" id="hub-open-db">
             <div class="quick-tile-top">
-              <span class="quick-tile-icon">${svgShuriken}</span>
               <strong>${t('tileDeckTitle')}</strong>
+              <span class="quick-tile-arrow">→</span>
             </div>
             <span>${t('tileDeckSub')}</span>
           </button>
           <button class="quick-tile" id="hub-open-rules">
             <div class="quick-tile-top">
-              <span class="quick-tile-icon">${svgCrest}</span>
               <strong>${t('tileRulesTitle')}</strong>
+              <span class="quick-tile-arrow">→</span>
             </div>
             <span>${t('tileRulesSub')}</span>
           </button>
@@ -2301,14 +2302,7 @@
         : null;
     const raw = appState.hoveredCard || scryCard || appState.pinnedCard;
     if (!raw) {
-      el.innerHTML = `
-        <div class="hover-preview-empty">
-          <div class="hover-empty-frame">
-            <div class="hover-empty-seal">忍</div>
-            <div>${t('previewEmpty')}</div>
-          </div>
-        </div>
-      `;
+      el.innerHTML = `<div class="hover-preview-empty">${t('previewEmpty')}</div>`;
       return;
     }
     const lang = appState.cardLang;
