@@ -184,7 +184,7 @@
       hintSupportTarget: '請選擇支援忍術【{name}】的目標角色',
       hintChainWait: '支援介入連鎖中（{n} 環）— 等待 {name} 回應',
       hintTurn1NoAtk: '第 1 回合無法攻擊：請從左側手牌登場角色或覆蓋支援，完成後點擊「結束回合」',
-      hintMainDefault: '滑鼠移到任何牌可在上方看全圖；點左側手牌操作，點綠框角色宣告攻擊',
+      hintMainDefault: '滑鼠移到任何牌可在右側看全圖；點左側手牌操作，點綠框角色宣告攻擊',
       hintWaitOpp: '等待對手行動中...',
       hintWaitAi: '忍界 AI 行動中...',
 
@@ -211,7 +211,7 @@
       chainPassResolve: '停止介入 / 結算傷害',
       chainPassChain: '停止介入 / 結算連鎖',
 
-      scrySub: '上方預覽為牌組頂的《{name}》，請決定放置位置：',
+      scrySub: '右側預覽為牌組頂的《{name}》，請決定放置位置：',
       scryTopBtn: '放回牌組最上方',
       scryBottomBtn: '置於牌組最下方',
 
@@ -448,7 +448,7 @@
       hintSupportTarget: 'サポート【{name}】の対象キャラを選択してください',
       hintChainWait: 'サポートチェーン中（{n}）— {name} の対応待ち',
       hintTurn1NoAtk: '1ターン目は攻撃不可：手札からキャラ登場やサポートセットを行い、ターン終了を押してください',
-      hintMainDefault: 'カードにカーソルを合わせると右上に拡大表示。手札クリックで行動、緑枠キャラで攻撃',
+      hintMainDefault: 'カードにカーソルを合わせると右側に拡大表示。手札クリックで行動、緑枠キャラで攻撃',
       hintWaitOpp: '相手の行動を待っています...',
       hintWaitAi: 'AIが思考中です...',
 
@@ -475,7 +475,7 @@
       chainPassResolve: '介入終了／ダメージ処理へ',
       chainPassChain: '介入終了／チェーン解決',
 
-      scrySub: '右上に表示されたデッキトップ《{name}》の配置を選択：',
+      scrySub: '右側に表示されたデッキトップ《{name}》の配置を選択：',
       scryTopBtn: 'デッキの上に戻す',
       scryBottomBtn: 'デッキの下に置く',
 
@@ -735,7 +735,7 @@
       chainPassResolve: 'Stop Intervening / Resolve',
       chainPassChain: 'Pass / Resolve Chain',
 
-      scrySub: 'Top deck card [{name}] shown above. Choose where to place it:',
+      scrySub: 'Top deck card [{name}] shown on the right. Choose where to place it:',
       scryTopBtn: 'Place on Top of Deck',
       scryBottomBtn: 'Place on Bottom of Deck',
 
