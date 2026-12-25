@@ -77,8 +77,19 @@
       }
     }
 
-    // 1. Setup & Turn 1 rules (Official Chinese Quick Guide: Normal draw 2, P1 Turn 1 draw 1)
-    test('01. 開局與抽牌規則：15 LIFE、5 查克拉、先攻首回抽1、後攻與之後每回合皆抽2、第1回合不可攻擊', () => {
+    // 1. Setup, Official Mulligan (Bottom 5 -> Draw 5 -> Shuffle) & Turn 1 rules
+    test('01. 開局、調度手牌（5張放牌底→抽5張→再洗牌）、抽牌與第1回合不可攻擊', () => {
+      const em = new NCG.NarutoGameEngine();
+      em.startMatch({ skipMulligan: false, firstPlayer: 0, mode: 'SANDBOX_2P' });
+      const origUids = new Set(em.state.players[0].hand.map((c) => c.uid));
+      const expectedNext5 = em.state.players[0].deck.slice(0, 5).map((c) => c.uid);
+      em.performMulligan(0, true);
+      const newUids = em.state.players[0].hand.map((c) => c.uid);
+      assert(newUids.length === 5, 'Mulligan draws 5 fresh cards');
+      assert(newUids.every((u) => !origUids.has(u)), 'Returned 5 cards placed on bottom are NOT redrawn');
+      assert(expectedNext5.every((u, idx) => newUids[idx] === u), 'Drew top 5 cards before shuffling deck');
+      assert(em.state.players[0].deck.length === 25, 'Returned 5 cards are shuffled back into deck');
+
       const e = createEngine();
       assert(e.state.players[0].leader.life === 15, 'P0 life should be 15');
       assert(e.getActiveChakraCount(0) === 5, 'P0 chakra should be 5');

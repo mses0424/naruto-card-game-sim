@@ -35,9 +35,9 @@
     rulesetId: 'JUMP_FESTA_2027',
     cardLang: (function () {
       try {
-        return localStorage.getItem(STORAGE_LANG_KEY) || 'jp';
+        return localStorage.getItem(STORAGE_LANG_KEY) || 'en';
       } catch {
-        return 'jp';
+        return 'en';
       }
     })(),
     mode: 'VS_AI',
@@ -1594,17 +1594,24 @@
       el.innerHTML = `<div class="hover-preview-empty">將滑鼠移至任意卡牌<br/>即可在此處顯示整張完整卡面</div>`;
       return;
     }
-    const card = NCG.getCard(raw.id, appState.rulesetId, appState.cardLang) || raw;
+    const lang = appState.cardLang;
+    const card = NCG.getCard(raw.id, appState.rulesetId, lang) || raw;
+    const langTitle = lang === 'jp' ? (card.nameJa || card.nameZh) : card.name;
+    const jpNotice =
+      lang === 'jp' && !card.hasOfficialJpArt
+        ? `<div style="font-size:11px;color:#a05a2c;background:#fff6ec;border:1px solid var(--border);border-radius:6px;padding:4px 7px;">官方尚未公開此卡日文數位圖，暫以官方英文版卡圖顯示。</div>`
+        : '';
     el.innerHTML = `
       <div class="hover-full-card">
         <div class="hover-full-img">
-          <img src="assets/cards/${appState.cardLang}/${card.id}.webp" alt="${card.nameZh}" />
+          <img src="assets/cards/${lang}/${card.id}.webp" alt="${card.nameZh}" />
         </div>
         <div class="inspector-meta">
-          <div><strong>${appState.cardLang === 'en' ? card.name : card.nameJa || card.nameZh}</strong>（${card.nameZh} · ${card.id}）</div>
+          <div><strong>${langTitle}</strong>（${card.nameZh} · ${card.id}）</div>
           <div>特徵：${(card.traits || []).join(' / ') || '-'}</div>
+          ${jpNotice}
           <div class="inspector-effect">${(card.effectTextZh || '').replace(/\n/g, '<br/>')}</div>
-          <div style="font-size:11px;color:var(--muted);">${(card.effectText || '').replace(/\n/g, '<br/>')}</div>
+          ${lang === 'en' ? `<div style="font-size:11px;color:var(--muted);">${(card.effectText || '').replace(/\n/g, '<br/>')}</div>` : ''}
         </div>
       </div>
     `;
@@ -1870,12 +1877,12 @@
           <div class="modal-backdrop">
             <div class="modal-box">
               <h2>調度手牌（Mulligan）— ${p.name}</h2>
-              <p class="modal-hint">檢視你的 5 張起始手牌：選擇直接開局，或將手牌洗回牌組重抽 5 張（限一次）。</p>
+              <p class="modal-hint">檢視你的 5 張起始手牌：選擇直接開局，或將這 5 張放回牌組最下方、抽出新 5 張手牌後重新洗牌（限一次）。</p>
               <div class="modal-cards-grid">
                 ${p.hand.map((c) => NCG.renderCardHtml(c.def, { compact: false, cardLang: lang, showCaption: true })).join('')}
               </div>
               <div class="modal-actions">
-                <button class="btn" id="btn-mulligan-redraw">洗回重抽 5 張</button>
+                <button class="btn" id="btn-mulligan-redraw">放回牌底並重抽 5 張</button>
                 <button class="btn btn-primary" id="btn-mulligan-keep">保留手牌，開始對戰</button>
               </div>
             </div>
@@ -2050,13 +2057,7 @@
     });
 
     const selected = NCG.getCard(appState.gallerySelectedId, appState.rulesetId, lang) || filtered[0] || allCards[0];
-    const effectHandler = selected && selected.effectId ? NCG.CARD_EFFECTS[selected.effectId] : null;
-    const effectSource = effectHandler
-      ? `// Effect ID: ${selected.effectId}\n` +
-        Object.entries(effectHandler)
-          .map(([k, v]) => `${k}: ${typeof v === 'function' ? v.toString() : JSON.stringify(v)}`)
-          .join(',\n')
-      : '// Resource / Vanilla Card';
+    const jpReadyCount = allCards.filter((c) => c.hasOfficialJpArt).length;
 
     container.innerHTML = `
       <div class="filter-bar">
@@ -2076,7 +2077,9 @@
           <option value="CHAKRA" ${appState.galleryType === 'CHAKRA' ? 'selected' : ''}>查克拉卡</option>
           <option value="SUMMON" ${appState.galleryType === 'SUMMON' ? 'selected' : ''}>登場卡</option>
         </select>
-        <span style="font-size:12px;color:var(--muted);">顯示 ${filtered.length} / ${allCards.length} 張 · ${lang === 'jp' ? '日文版 JP' : '英文版 EN'}</span>
+        <span style="font-size:12px;color:var(--muted);">
+          顯示 ${filtered.length} / ${allCards.length} 張 · ${lang === 'jp' ? `日文版 JP（官方日文原圖 ${jpReadyCount} 張）` : '英文版 EN（31 張全套完整原圖）'}
+        </span>
       </div>
 
       <div class="deckbuilder-layout">
@@ -2089,28 +2092,30 @@
                   cardLang: lang,
                   showCaption: true,
                   selected: selected && selected.id === c.id,
-                  badgeText: c.revisions ? 'JF27改動' : '',
                 })}</div>`
             )
             .join('')}
         </div>
 
-        <div class="side-panel" style="position:sticky;top:68px;">
+        <div class="side-panel" style="position:sticky;top:54px;">
           <h3>卡牌詳情（${lang === 'jp' ? '日文版 JP' : '英文版 EN'}）</h3>
           ${selected ? `<div class="inspector-card-preview">${NCG.renderCardHtml(selected, { compact: false, cardLang: lang })}</div>` : ''}
           ${
             selected
               ? `<div class="inspector-meta">
-                   <div><strong>${selected.nameZh}</strong> / ${selected.nameJa || ''} / ${selected.name}</div>
+                   <div><strong>${lang === 'jp' ? (selected.nameJa || selected.nameZh) : selected.name}</strong>（${selected.nameZh}）</div>
                    <div>卡號：${selected.id} · 稀有度：${selected.rarity} · 顏色：${selected.color}</div>
                    <div>特徵：${(selected.traits || []).join(' / ') || '-'}</div>
+                   ${
+                     lang === 'jp' && !selected.hasOfficialJpArt
+                       ? `<div style="font-size:11.5px;color:#a05a2c;background:#fff6ec;border:1px solid var(--border);border-radius:6px;padding:5px 8px;">萬代官方尚未公開此卡日文數位掃描圖，暫以官方英文版卡圖顯示。</div>`
+                       : ''
+                   }
                    <div class="inspector-effect">${(selected.effectTextZh || '').replace(/\n/g, '<br/>')}</div>
-                   <div style="font-size:11.5px;">${(selected.effectText || '').replace(/\n/g, '<br/>')}</div>
+                   ${lang === 'en' ? `<div style="font-size:11.5px;color:var(--muted);">${(selected.effectText || '').replace(/\n/g, '<br/>')}</div>` : ''}
                  </div>`
               : ''
           }
-          <h3 style="margin-top:12px;">效果邏輯程式碼</h3>
-          <pre class="code-preview">${effectSource.replace(/</g, '&lt;')}</pre>
         </div>
       </div>
     `;

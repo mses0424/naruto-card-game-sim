@@ -756,26 +756,35 @@
     },
   ];
 
+  const OFFICIAL_JP_ART_IDS = new Set([
+    'N-001', 'N-005', 'N-008', 'N-012',
+    'ST01-001', 'ST02-001', 'ST03-001',
+    'C-001', 'C-002', 'C-003', 'C-004', 'C-005',
+    'S-001',
+  ]);
+
   /**
    * Resolve a card definition with the active ruleset errata applied.
    */
-  NCG.getCard = function getCard(cardId, rulesetId = 'JUMP_FESTA_2027', cardLang = 'jp') {
+  NCG.getCard = function getCard(cardId, rulesetId = 'JUMP_FESTA_2027', cardLang = 'en') {
     const base = RAW_CARDS.find((c) => c.id === cardId);
     if (!base) return null;
     const rev = base.revisions && base.revisions[rulesetId];
-    const lang = cardLang === 'en' ? 'en' : 'jp';
+    const lang = cardLang === 'jp' ? 'jp' : 'en';
+    const hasOfficialJpArt = OFFICIAL_JP_ART_IDS.has(base.id);
     const image = `assets/cards/${lang}/${base.id}.webp`;
-    if (!rev) return { ...JSON.parse(JSON.stringify(base)), image, cardLang: lang };
+    if (!rev) return { ...JSON.parse(JSON.stringify(base)), image, cardLang: lang, hasOfficialJpArt };
     return {
       ...JSON.parse(JSON.stringify(base)),
       ...JSON.parse(JSON.stringify(rev)),
       image,
       cardLang: lang,
+      hasOfficialJpArt,
       stats: { ...base.stats, ...(rev.stats || {}) },
     };
   };
 
-  NCG.getAllCards = function getAllCards(rulesetId = 'JUMP_FESTA_2027', cardLang = 'jp') {
+  NCG.getAllCards = function getAllCards(rulesetId = 'JUMP_FESTA_2027', cardLang = 'en') {
     return RAW_CARDS.map((c) => NCG.getCard(c.id, rulesetId, cardLang));
   };
 

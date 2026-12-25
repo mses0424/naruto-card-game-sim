@@ -208,10 +208,12 @@
       if (p.mulliganDone) return false;
 
       if (redraw) {
-        p.deck = shuffle([...p.deck, ...p.hand]);
+        // Official Mulligan Rule: Place the 5 starting cards on the BOTTOM of deck -> Draw 5 fresh cards -> THEN shuffle deck!
+        p.deck = [...p.deck, ...p.hand];
         p.hand = [];
         this.drawCards(playerIdx, NCG.LIMITS.STARTING_HAND_SIZE, { silent: true });
-        this.log(`🔄 ${this.pName(playerIdx)} 執行了調度手牌（Mulligan），重抽 5 張牌。`);
+        p.deck = shuffle(p.deck);
+        this.log(`🔄 ${this.pName(playerIdx)} 執行調度手牌（Mulligan）：將原本 5 張放回牌組最下方，重抽 5 張新牌後重新洗牌。`);
       } else {
         this.log(`✋ ${this.pName(playerIdx)} 保留起始手牌。`);
       }
