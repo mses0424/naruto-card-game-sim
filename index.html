@@ -10,25 +10,41 @@
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js" defer onerror="var s=document.createElement('script');s.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
 </head>
-<body>
+<body class="page-mode-lobby">
   <header class="topbar">
     <div class="topbar-left">
-      <div class="brand" id="brand-home">
-        <span class="brand-seal">忍</span>
-        <h1 id="brand-title">火影卡牌模擬器</h1>
+      <!-- PORTAL MODE LEFT (Lobby / Library / Deck Builder / Rules) -->
+      <div class="topbar-portal-left">
+        <div class="brand" id="brand-home">
+          <span class="brand-seal">忍</span>
+          <h1 id="brand-title">火影卡牌模擬器</h1>
+        </div>
+
+        <nav class="nav-tabs">
+          <button class="tab-btn active" data-tab="hub" data-i18n="navHub">首頁大廳</button>
+          <button class="tab-btn" data-tab="gallery" data-i18n="navGallery">卡牌圖鑑</button>
+          <button class="tab-btn" data-tab="deckbuilder" data-i18n="navDeckBuilder">組牌組</button>
+          <button class="tab-btn" data-tab="rules" data-i18n="navRules">規則說明</button>
+        </nav>
       </div>
 
-      <nav class="nav-tabs">
-        <button class="tab-btn active" data-tab="hub" data-i18n="navHub">首頁大廳</button>
-        <button class="tab-btn" data-tab="arena" data-i18n="navArena">對戰桌面</button>
-        <button class="tab-btn" data-tab="solo" data-i18n="navSolo">自我對戰</button>
-        <button class="tab-btn" data-tab="gallery" data-i18n="navGallery">卡牌圖鑑</button>
-        <button class="tab-btn" data-tab="deckbuilder" data-i18n="navDeckBuilder">組牌組</button>
-        <button class="tab-btn" data-tab="rules" data-i18n="navRules">規則說明</button>
-      </nav>
+      <!-- DEDICATED DUEL PAGE LEFT (Shown ONLY on the full-screen Duel Page) -->
+      <div class="topbar-duel-left">
+        <button class="btn btn-warm duel-back-btn" id="btn-duel-back-lobby" data-i18n="duelBackLobby">← 返回大廳</button>
+        <div class="duel-header-brand">
+          <span class="duel-konoha-seal" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 12c0-2 1.8-3.2 3.5-2.5 2 .8 2.8 3.5 1.5 5.5-1.5 2.4-5.2 2.8-7.6 1C6.5 13.8 6.4 9 9.2 6.5c3.2-2.9 8.5-2.2 10.8 1.5"/>
+              <path d="M7.5 16.5L3.5 19.5M18 6l2.5-2"/>
+            </svg>
+          </span>
+          <span class="duel-mode-title" id="duel-header-status">火影忍界對戰</span>
+        </div>
+      </div>
     </div>
 
     <div class="topbar-controls">
+      <button class="btn duel-rules-quick-btn" id="btn-duel-rules-modal" data-i18n="duelQuickRules">規則速查</button>
       <select id="ui-lang-select" class="select-ctrl" title="切換網頁顯示語言">
         <option value="zh">繁體中文</option>
         <option value="ja">日本語</option>

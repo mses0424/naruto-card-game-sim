@@ -317,6 +317,7 @@
   function setUiLang(lang) {
     NCG.setUiLang(lang);
     applyStaticI18n();
+    updateDuelHeaderStatus();
     renderHub();
     renderArena();
     renderGallery();
@@ -407,7 +408,20 @@
   }
 
   function bindTopControls() {
-    document.getElementById('brand-home').addEventListener('click', () => switchTab('hub'));
+    document.getElementById('brand-home').addEventListener('click', () => returnToLobbyPage());
+
+    const duelBackBtn = document.getElementById('btn-duel-back-lobby');
+    if (duelBackBtn) {
+      duelBackBtn.addEventListener('click', () => returnToLobbyPage());
+    }
+
+    const duelRulesBtn = document.getElementById('btn-duel-rules-modal');
+    if (duelRulesBtn) {
+      duelRulesBtn.addEventListener('click', () => {
+        appState.viewingQuickRules = true;
+        renderOverlays();
+      });
+    }
 
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -418,6 +432,15 @@
         }
         switchTab(tab);
       });
+    });
+
+    window.addEventListener('hashchange', () => {
+      const h = (location.hash || '').replace(/^#\/?/, '');
+      if (h === 'lobby' && appState.activeTab === 'arena') {
+        returnToLobbyPage(true);
+      } else if (['gallery', 'deckbuilder', 'rules'].includes(h) && appState.activeTab !== h) {
+        switchTab(h, true);
+      }
     });
 
     document.querySelectorAll('[data-lang]').forEach((btn) => {
@@ -452,15 +475,53 @@
     renderDeckBuilder();
   }
 
-  function switchTab(tabId) {
+  function returnToLobbyPage(fromHash = false) {
+    if (ai) ai.stop();
+    clearInteractiveModes();
+    appState.viewingQuickRules = false;
+    if (appState.mode === 'ONLINE_PVP' && net && net.connected) {
+      net.disconnect();
+    }
+    switchTab('hub', fromHash);
+  }
+
+  function updateDuelHeaderStatus() {
+    const el = document.getElementById('duel-header-status');
+    if (!el) return;
+    if (appState.mode === 'ONLINE_PVP') {
+      el.textContent = t('duelHeaderOnline', { code: (net && net.roomCode) || appState.onlineStatus.roomCode || '---' });
+    } else if (appState.mode === 'SANDBOX_2P') {
+      el.textContent = t('duelHeaderSolo');
+    } else {
+      el.textContent = t('duelHeaderAi');
+    }
+  }
+
+  function switchTab(tabId, skipHash = false) {
     appState.activeTab = tabId;
+    const isDuelPage = tabId === 'arena';
+    document.body.classList.toggle('page-mode-duel', isDuelPage);
+    document.body.classList.toggle('page-mode-lobby', !isDuelPage);
+
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
     document.querySelectorAll('.view-section').forEach((sec) => sec.classList.toggle('active', sec.id === `view-${tabId}`));
-    if (tabId !== 'arena') {
+
+    if (!skipHash) {
+      const targetHash = isDuelPage ? '#/duel' : tabId === 'hub' ? '#/lobby' : `#/${tabId}`;
+      if (location.hash !== targetHash) {
+        try { history.replaceState(null, '', targetHash); } catch {}
+      }
+    }
+
+    if (!isDuelPage) {
       appState.viewingTrashOwner = null;
+      appState.viewingQuickRules = false;
       const modalRoot = document.getElementById('modal-root');
       if (modalRoot) modalRoot.innerHTML = '';
+    } else {
+      updateDuelHeaderStatus();
     }
+
     if (tabId === 'hub') renderHub();
     if (tabId === 'arena') renderArena();
     if (tabId === 'gallery') renderGallery();
@@ -492,6 +553,7 @@
     appState.hoveredCard = null;
     appState.pinnedCard = null;
     appState.viewingTrashOwner = null;
+    appState.viewingQuickRules = false;
     appState.chatMessages = [];
     if (ai) ai.stop();
     const p0Deck = getDeckConfig(appState.p0DeckId);
@@ -517,6 +579,7 @@
     appState.hoveredCard = null;
     appState.pinnedCard = null;
     appState.viewingTrashOwner = null;
+    appState.viewingQuickRules = false;
     appState.chatMessages = [];
     if (ai) ai.stop();
     const p0Deck = getDeckConfig(appState.p0DeckId);
@@ -806,51 +869,70 @@
       ? `${window.location.origin}${window.location.pathname}?room=${appState.onlineStatus.roomCode}`
       : '';
     const searching = Boolean(appState.queueState && appState.queueState.searching);
+    const artLang = appState.cardLang;
+
+    const svgShuriken = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/><circle cx="12" cy="12" r="2.2"/></svg>`;
+    const svgScroll = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 0 4H5a2 2 0 0 1 0-4z"/><path d="M7 9v10h10V9"/><path d="M5 19h14"/></svg>`;
+    const svgCrest = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/><path d="M12 3.5v3M19.4 16.2l-2.6-1.5M4.6 16.2l2.6-1.5"/></svg>`;
+    const svgKonoha = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c0-2 1.8-3.2 3.5-2.5 2 .8 2.8 3.5 1.5 5.5-1.5 2.4-5.2 2.8-7.6 1C6.5 13.8 6.4 9 9.2 6.5c3.2-2.9 8.5-2.2 10.8 1.5"/><path d="M7.5 16.5L3.5 19.5"/></svg>`;
 
     el.innerHTML = `
       <div class="hub-shell">
-        <div class="hub-welcome">
-          <div style="display:flex;flex-direction:column;gap:8px;">
-            <div>
-              <h2>${t('hubTitle')}</h2>
-              <p>${t('hubSubtitle')}</p>
+        <!-- HERO BANNER: Official NARUTO Logo + Shinobi Identity + Rivals Deck Showcase -->
+        <section class="hub-welcome hub-hero-shinobi">
+          <div class="hub-hero-left">
+            <div class="hub-logo-row">
+              <img class="hub-official-logo" src="assets/cards/ncg_logo.webp" alt="NARUTO CARD GAME" />
+              <span class="hub-edition-chip">${appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con 2026' : 'Jump Festa 2027'}</span>
             </div>
+            <h2>${t('hubTitle')}</h2>
+            <p>${t('hubSubtitle')}</p>
             <div class="profile-bar">
               <span class="profile-badge">${t('myFriendId')}<strong id="my-friend-id">${profile.playerId}</strong></span>
-              <button class="btn" id="btn-copy-my-id" style="padding:4px 9px;">${t('copyCode')}</button>
+              <button class="btn" id="btn-copy-my-id" style="padding:4px 10px;">${t('copyCode')}</button>
               <input class="text-input profile-nick-input" id="input-player-nick" value="${profile.nickname}" placeholder="${t('nickPlaceholder')}" maxlength="20" />
-              <button class="btn btn-warm" id="btn-save-nick" style="padding:4px 10px;">${t('updateNick')}</button>
+              <button class="btn btn-warm" id="btn-save-nick" style="padding:4px 11px;">${t('updateNick')}</button>
             </div>
             <div id="lobby-live-stats" class="lobby-live-stats"></div>
           </div>
 
-          <div class="hub-deck-picker">
-            <div class="equipped-thumb">
-              <img src="${leaderDef.image}" alt="${cardName(leaderDef)}" />
+          <div class="hub-hero-right">
+            <div class="hub-rivals-fan" aria-hidden="true">
+              <img class="rivals-fan-card fan-a" src="assets/cards/${artLang}/N-001.webp" alt="" />
+              <img class="rivals-fan-card fan-b" src="assets/cards/${artLang}/N-012.webp" alt="" />
             </div>
-            <div style="display:flex;flex-direction:column;gap:5px;">
-              <span style="font-size:11px;color:var(--muted);font-weight:700;">${t('equippedDeck')}</span>
-              <select id="hub-p0-deck" class="select-ctrl">
-                ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p0DeckId ? 'selected' : ''}>${t('deckMinePrefix')}${deckName(d)}</option>`).join('')}
-              </select>
-              <select id="hub-p1-deck" class="select-ctrl">
-                ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>${t('deckOppPrefix')}${deckName(d)}</option>`).join('')}
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="hub-two-col">
-          <!-- LEFT: QUICK MATCH + PUBLIC LOBBY + LOCAL PRACTICE -->
-          <div style="display:flex;flex-direction:column;gap:14px;">
-            <div class="warm-panel quickmatch-panel">
-              <div class="warm-panel-title" style="display:flex;justify-content:space-between;align-items:center;">
-                <span>${t('qmTitle')}</span>
-                <select id="qm-rule-mode" class="select-ctrl" style="font-size:11.5px;padding:3px 8px;">
-                  <option value="SAME" ${appState.queueRulesetMode === 'SAME' ? 'selected' : ''}>${t('qmSameRule', { rule: appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con' : 'JF 2027' })}</option>
-                  <option value="ANY" ${appState.queueRulesetMode === 'ANY' ? 'selected' : ''}>${t('qmAnyRule')}</option>
+            <div class="hub-deck-picker">
+              <div class="equipped-thumb">
+                <img src="${leaderDef.image}" alt="${cardName(leaderDef)}" />
+              </div>
+              <div class="deck-picker-fields">
+                <span class="deck-picker-label">${t('equippedDeck')}</span>
+                <select id="hub-p0-deck" class="select-ctrl">
+                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p0DeckId ? 'selected' : ''}>${t('deckMinePrefix')}${deckName(d)}</option>`).join('')}
+                </select>
+                <select id="hub-p1-deck" class="select-ctrl">
+                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>${t('deckOppPrefix')}${deckName(d)}</option>`).join('')}
                 </select>
               </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ROW 2: 3 PRIMARY PLAY MODE CARDS (Clean Above-the-Fold Entry into Dedicated Duel Page) -->
+        <section class="hub-modes-3col">
+          <!-- MODE 1: RANDOM MATCHMAKING -->
+          <div class="mode-card mode-card-featured">
+            <div class="mode-card-top">
+              <span class="mode-emblem emblem-vermilion">${svgShuriken}</span>
+              <span class="mode-tag tag-featured">${t('hubModesBadgeQm')}</span>
+              <select id="qm-rule-mode" class="select-ctrl mode-rule-select">
+                <option value="SAME" ${appState.queueRulesetMode === 'SAME' ? 'selected' : ''}>${t('qmSameRule', { rule: appState.rulesetId === 'GEN_CON_2026' ? 'Gen Con' : 'JF 2027' })}</option>
+                <option value="ANY" ${appState.queueRulesetMode === 'ANY' ? 'selected' : ''}>${t('qmAnyRule')}</option>
+              </select>
+            </div>
+            <h3>${t('qmHeading')}</h3>
+            <p>${t('qmDesc', { deck: deckName(equipped) })}</p>
+            <div class="mode-card-foot">
               ${
                 searching
                   ? `<div class="qm-searching-box">
@@ -861,105 +943,99 @@
                            <img src="${leaderDef.image}" alt="${cardName(leaderDef)}" />
                          </div>
                          <div>
-                           <strong style="color:#8f3710;font-size:13.5px;">${t('qmSearching')}</strong>
-                           <div style="font-size:12px;color:var(--muted);margin-top:3px;">
+                           <strong style="color:#8f3710;font-size:12.5px;">${t('qmSearching')}</strong>
+                           <div style="font-size:11px;color:var(--muted);margin-top:2px;">
                              ${appState.queueState.message || ''} · <span id="qm-timer-text">${t('qmWaitingSec', { s: appState.queueElapsedSec })}</span>
                            </div>
                          </div>
                        </div>
                        <button class="btn btn-danger" id="btn-cancel-qm">${t('qmCancel')}</button>
                      </div>`
-                  : `<div class="play-option-row qm-hero-row">
-                       <div>
-                         <h4>${t('qmHeading')}</h4>
-                         <p>${t('qmDesc', { deck: deckName(equipped) })}</p>
-                       </div>
-                       <button class="btn btn-primary qm-cta-btn" id="btn-start-qm">${t('qmStartBtn')}</button>
-                     </div>`
+                  : `<button class="btn btn-primary mode-action-btn" id="btn-start-qm">${t('qmStartBtn')}</button>`
               }
+            </div>
+          </div>
 
-              <div class="play-option-row">
-                <div>
-                  <h4>${t('soloTitle')}</h4>
-                  <p>${t('soloDesc')}</p>
-                </div>
-                <button class="btn btn-warm" id="hub-start-solo">${t('soloBtn')}</button>
-              </div>
+          <!-- MODE 2: SOLO PRACTICE -->
+          <div class="mode-card">
+            <div class="mode-card-top">
+              <span class="mode-emblem emblem-scroll">${svgScroll}</span>
+              <span class="mode-tag">${t('hubModesBadgeSolo')}</span>
+            </div>
+            <h3>${t('soloTitle')}</h3>
+            <p>${t('soloDesc')}</p>
+            <div class="mode-card-foot">
+              <button class="btn btn-warm mode-action-btn" id="hub-start-solo">${t('soloBtn')}</button>
+            </div>
+          </div>
 
-              <div class="play-option-row">
-                <div>
-                  <h4>${t('aiTitle')}</h4>
-                  <p>${t('aiDesc')}</p>
-                </div>
-                <button class="btn" id="hub-start-ai">${t('aiBtn')}</button>
-              </div>
+          <!-- MODE 3: SINGLE PLAYER VS AI -->
+          <div class="mode-card">
+            <div class="mode-card-top">
+              <span class="mode-emblem emblem-indigo">${svgCrest}</span>
+              <span class="mode-tag">${t('hubModesBadgeAi')}</span>
+            </div>
+            <h3>${t('aiTitle')}</h3>
+            <p>${t('aiDesc')}</p>
+            <div class="mode-card-foot">
+              <button class="btn btn-dark mode-action-btn" id="hub-start-ai">${t('aiBtn')}</button>
+            </div>
+          </div>
+        </section>
 
-              <div class="hub-quick-links">
-                <button class="quick-tile" id="hub-open-gallery">
-                  <strong>${t('tileGalleryTitle')}</strong>
-                  <span>${t('tileGallerySub')}</span>
-                </button>
-                <button class="quick-tile" id="hub-open-db">
-                  <strong>${t('tileDeckTitle')}</strong>
-                  <span>${t('tileDeckSub')}</span>
-                </button>
-                <button class="quick-tile" id="hub-open-rules">
-                  <strong>${t('tileRulesTitle')}</strong>
-                  <span>${t('tileRulesSub')}</span>
-                </button>
-              </div>
+        <!-- ROW 3: PUBLIC LOBBY + FRIENDS SYSTEM -->
+        <section class="hub-two-col">
+          <!-- LEFT: PUBLIC ROOM LOBBY -->
+          <div class="warm-panel">
+            <div class="warm-panel-title">
+              <span class="panel-title-with-icon">${svgKonoha}<span>${t('lobbyTitle')}</span></span>
+              <button class="btn" id="btn-refresh-lobby" style="padding:4px 10px;">${t('lobbyRefresh')}</button>
             </div>
 
-            <!-- PUBLIC ROOM LOBBY -->
-            <div class="warm-panel">
-              <div class="warm-panel-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span>${t('lobbyTitle')}</span>
-                <button class="btn" id="btn-refresh-lobby" style="padding:4px 10px;">${t('lobbyRefresh')}</button>
+            <div class="room-block">
+              <div class="create-room-row">
+                <input class="text-input" id="lobby-room-name" placeholder="${t('roomTitlePlaceholder')}" value="${appState.roomNameInput}" maxlength="32" />
+                <label class="pub-toggle-label">
+                  <input type="checkbox" id="lobby-room-public" ${appState.roomIsPublic ? 'checked' : ''} />
+                  <span>${t('roomPublicToggle')}</span>
+                </label>
+                <button class="btn btn-primary" id="lobby-btn-create">${t('createRoomBtn')}</button>
+                ${net && net.role ? `<button class="btn btn-danger" id="lobby-btn-leave">${t('closeRoomBtn')}</button>` : ''}
               </div>
+              ${
+                appState.onlineStatus.roomCode && net && net.role === 'HOST'
+                  ? `<div class="room-code-box">
+                       <span>${t('roomCodeLabel', { code: appState.onlineStatus.roomCode })}</span>
+                       <button class="btn" id="btn-copy-code">${t('copyRoomCode')}</button>
+                       <button class="btn btn-primary" id="btn-copy-link">${t('copyInviteLink')}</button>
+                     </div>`
+                  : ''
+              }
+              <div style="font-size:12px;color:var(--muted);">${appState.onlineStatus.message}</div>
+            </div>
 
-              <div class="room-block">
-                <div class="create-room-row">
-                  <input class="text-input" id="lobby-room-name" placeholder="${t('roomTitlePlaceholder')}" value="${appState.roomNameInput}" maxlength="32" />
-                  <label class="pub-toggle-label">
-                    <input type="checkbox" id="lobby-room-public" ${appState.roomIsPublic ? 'checked' : ''} />
-                    <span>${t('roomPublicToggle')}</span>
-                  </label>
-                  <button class="btn btn-primary" id="lobby-btn-create">${t('createRoomBtn')}</button>
-                  ${net && net.role ? `<button class="btn btn-danger" id="lobby-btn-leave">${t('closeRoomBtn')}</button>` : ''}
+            <div id="public-rooms-list" class="public-rooms-list"></div>
+
+            <div class="room-block" style="margin-top:2px;">
+              <div class="room-input-row">
+                <input class="text-input" id="lobby-join-code" placeholder="${t('joinCodePlaceholder')}" value="${appState.joinRoomInput}" />
+                <button class="btn btn-dark" id="lobby-btn-join">${t('joinByCodeBtn')}</button>
+              </div>
+              <details style="font-size:11.5px;color:var(--muted);">
+                <summary style="cursor:pointer;">${t('advWsSummary')}</summary>
+                <div style="display:flex;gap:6px;margin-top:6px;">
+                  <input class="text-input" id="lobby-ws-url" style="flex:1;" placeholder="wss://your-naruto-server.onrender.com" value="${appState.wsServerUrl}" />
+                  <button class="btn" id="btn-connect-ws">${t('wsConnectBtn')}</button>
                 </div>
-                ${
-                  appState.onlineStatus.roomCode && net && net.role === 'HOST'
-                    ? `<div class="room-code-box">
-                         <span>${t('roomCodeLabel', { code: appState.onlineStatus.roomCode })}</span>
-                         <button class="btn" id="btn-copy-code">${t('copyRoomCode')}</button>
-                         <button class="btn btn-primary" id="btn-copy-link">${t('copyInviteLink')}</button>
-                       </div>`
-                    : ''
-                }
-                <div style="font-size:12px;color:var(--muted);">${appState.onlineStatus.message}</div>
-              </div>
-
-              <div id="public-rooms-list" class="public-rooms-list"></div>
-
-              <div class="room-block" style="margin-top:2px;">
-                <div class="room-input-row">
-                  <input class="text-input" id="lobby-join-code" placeholder="${t('joinCodePlaceholder')}" value="${appState.joinRoomInput}" />
-                  <button class="btn btn-dark" id="lobby-btn-join">${t('joinByCodeBtn')}</button>
-                </div>
-                <details style="font-size:11.5px;color:var(--muted);">
-                  <summary style="cursor:pointer;">${t('advWsSummary')}</summary>
-                  <div style="display:flex;gap:6px;margin-top:6px;">
-                    <input class="text-input" id="lobby-ws-url" style="flex:1;" placeholder="wss://your-naruto-server.onrender.com" value="${appState.wsServerUrl}" />
-                    <button class="btn" id="btn-connect-ws">${t('wsConnectBtn')}</button>
-                  </div>
-                </details>
-              </div>
+              </details>
             </div>
           </div>
 
           <!-- RIGHT: FRIENDS SYSTEM -->
           <div class="warm-panel">
-            <div class="warm-panel-title">${t('friendsTitle')}</div>
+            <div class="warm-panel-title">
+              <span class="panel-title-with-icon">${svgKonoha}<span>${t('friendsTitle')}</span></span>
+            </div>
             <div class="room-block">
               <h4>${t('addNewFriend')}</h4>
               <div style="display:flex;flex-direction:column;gap:6px;">
@@ -972,7 +1048,32 @@
             </div>
             <div id="friends-list-box" class="friends-list-box"></div>
           </div>
-        </div>
+        </section>
+
+        <!-- ROW 4: QUICK UTILITY TILES -->
+        <section class="hub-quick-links">
+          <button class="quick-tile" id="hub-open-gallery">
+            <div class="quick-tile-top">
+              <span class="quick-tile-icon">${svgScroll}</span>
+              <strong>${t('tileGalleryTitle')}</strong>
+            </div>
+            <span>${t('tileGallerySub')}</span>
+          </button>
+          <button class="quick-tile" id="hub-open-db">
+            <div class="quick-tile-top">
+              <span class="quick-tile-icon">${svgShuriken}</span>
+              <strong>${t('tileDeckTitle')}</strong>
+            </div>
+            <span>${t('tileDeckSub')}</span>
+          </button>
+          <button class="quick-tile" id="hub-open-rules">
+            <div class="quick-tile-top">
+              <span class="quick-tile-icon">${svgCrest}</span>
+              <strong>${t('tileRulesTitle')}</strong>
+            </div>
+            <span>${t('tileRulesSub')}</span>
+          </button>
+        </section>
       </div>
     `;
 
@@ -2171,7 +2272,7 @@
       });
     }
 
-    document.getElementById('btn-back-hub').addEventListener('click', () => switchTab('hub'));
+    document.getElementById('btn-back-hub').addEventListener('click', () => returnToLobbyPage());
     const restartBtn = document.getElementById('btn-arena-restart');
     if (restartBtn) restartBtn.addEventListener('click', () => startLocalMatch(appState.mode, true));
     const concedeBtn = document.getElementById('btn-concede');
@@ -2423,6 +2524,32 @@
     if (appState.activeTab !== 'arena') return;
     const lang = appState.cardLang;
 
+    // Quick Rules Modal inside Dedicated Duel Page
+    if (appState.viewingQuickRules) {
+      root.innerHTML = `
+        <div class="modal-backdrop" id="quick-rules-backdrop">
+          <div class="modal-box" style="max-width:960px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <h2 style="margin:0;">${t('navRules')}</h2>
+              <button class="btn btn-dark" id="btn-close-quick-rules">${t('btnClose')}</button>
+            </div>
+            ${NCG.getRulesHtml()}
+          </div>
+        </div>
+      `;
+      document.getElementById('btn-close-quick-rules').addEventListener('click', () => {
+        appState.viewingQuickRules = false;
+        renderOverlays();
+      });
+      document.getElementById('quick-rules-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'quick-rules-backdrop') {
+          appState.viewingQuickRules = false;
+          renderOverlays();
+        }
+      });
+      return;
+    }
+
     // Trash Viewer Modal
     if (appState.viewingTrashOwner !== null) {
       const owner = s.players[appState.viewingTrashOwner];
@@ -2492,12 +2619,7 @@
         });
       }
       document.getElementById('modal-hub').addEventListener('click', () => {
-        if (ai) ai.stop();
-        clearInteractiveModes();
-        if (appState.mode === 'ONLINE_PVP' && net && net.connected) {
-          net.disconnect();
-        }
-        switchTab('hub');
+        returnToLobbyPage();
       });
       return;
     }
