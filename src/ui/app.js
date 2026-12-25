@@ -170,7 +170,7 @@
         if (appState.activeTab === 'arena' && typeof NCG.playBattleAnim === 'function' && engine && engine.state) {
           const { topIdx, bottomIdx } = getPerspectivePlayers();
           const activeHandIdx = appState.mode === 'SANDBOX_2P' ? engine.state.activePlayer : bottomIdx;
-          NCG.playBattleAnim(ev, { activeHandIdx, topIdx });
+          NCG.playBattleAnim(ev, { activeHandIdx, topIdx, cardLang: appState.cardLang });
         }
       },
     });
@@ -206,7 +206,7 @@
           remoteState.lastVfxEvents.forEach((ev) => {
             if (ev && ev._seq > appState.lastPlayedVfxSeq) {
               appState.lastPlayedVfxSeq = ev._seq;
-              NCG.playBattleAnim(ev, { activeHandIdx: bottomIdx, topIdx });
+              NCG.playBattleAnim(ev, { activeHandIdx: bottomIdx, topIdx, cardLang: appState.cardLang });
             }
           });
         }
@@ -1096,9 +1096,106 @@
     renderPlaymat('opponent-half', s.players[topIdx], true);
     renderCenterStrip();
     renderPlaymat('player-half', s.players[bottomIdx], false);
+    renderChainStage();
 
     renderRightPreview();
     renderOverlays();
+  }
+
+  // ---- CENTER OVERLAY: Flipped-Open Support Chain Card Showcase ----
+  function renderChainStage() {
+    const stage = document.getElementById('chain-stage-overlay');
+    if (!stage) return;
+    const s = engine && engine.state;
+    const activeLinks =
+      s && s.pendingChainResume && s.pendingChainResume.links && s.pendingChainResume.links.length > 0
+        ? s.pendingChainResume.links
+        : s && s.chain && s.chain.links && s.chain.links.length > 0
+        ? s.chain.links
+        : null;
+
+    if (!activeLinks) {
+      stage.innerHTML = '';
+      stage.classList.remove('is-open', 'is-collapsed');
+      appState.chainStageCollapsed = false;
+      appState.lastChainLinkCount = 0;
+      return;
+    }
+
+    // Auto-expand whenever a new support card joins the chain so both players immediately see it!
+    if (activeLinks.length !== appState.lastChainLinkCount) {
+      appState.lastChainLinkCount = activeLinks.length;
+      appState.chainStageCollapsed = false;
+    }
+
+    const isResolving = Boolean(s.pendingChainResume);
+    const nextIdx = isResolving ? s.pendingChainResume.nextIndex : -1;
+    const lang = appState.cardLang;
+    const uiLang = NCG.getUiLang();
+
+    if (appState.chainStageCollapsed) {
+      stage.classList.add('is-open', 'is-collapsed');
+      stage.innerHTML = `
+        <button class="btn btn-primary chain-stage-pill" id="btn-chain-stage-toggle">${t('chainStageExpand', { n: activeLinks.length })}</button>
+      `;
+      const btn = document.getElementById('btn-chain-stage-toggle');
+      if (btn) btn.addEventListener('click', () => { appState.chainStageCollapsed = false; renderChainStage(); });
+      return;
+    }
+
+    stage.classList.add('is-open');
+    stage.classList.remove('is-collapsed');
+    stage.innerHTML = `
+      <div class="chain-stage-box">
+        <div class="chain-stage-head">
+          <strong>${isResolving ? t('chainStageResolving') : t('chainStageTitle')}</strong>
+          <button class="btn chain-stage-hide-btn" id="btn-chain-stage-toggle">${t('chainStageCollapse')}</button>
+        </div>
+        <div class="chain-stage-cards">
+          ${activeLinks
+            .map((l, idx) => {
+              const isNext = isResolving && idx === nextIdx;
+              const isDone = Boolean(l.resolved);
+              const isNeg = Boolean(l.negated);
+              const jName = uiLang === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh;
+              const badgeHtml = isNeg
+                ? `<span class="chain-card-state is-neg">${t('chainTagNegated')}</span>`
+                : isDone
+                ? `<span class="chain-card-state is-done">${t('chainTagDone')}</span>`
+                : isNext
+                ? `<span class="chain-card-state is-next">${t('chainTagNext')}</span>`
+                : '';
+              return `
+                <div class="chain-open-card ${isNext ? 'is-next' : ''} ${isDone ? 'is-done' : ''} ${isNeg ? 'is-neg' : ''}" data-chain-open-id="${l.cardInst.def.id}">
+                  <div class="chain-card-top">
+                    <span class="chain-card-no">C${l.linkNo}</span>
+                    ${badgeHtml}
+                  </div>
+                  <div class="chain-card-img-box">
+                    <img src="assets/cards/${lang}/${l.cardInst.def.id}.webp" alt="${cardName(l.cardInst.def)}" />
+                  </div>
+                  <div class="chain-card-caption" title="${jName}">${jName}</div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+
+    const toggleBtn = document.getElementById('btn-chain-stage-toggle');
+    if (toggleBtn) toggleBtn.addEventListener('click', () => { appState.chainStageCollapsed = true; renderChainStage(); });
+
+    stage.querySelectorAll('[data-chain-open-id]').forEach((el) => {
+      const def = NCG.getCard(el.dataset.chainOpenId, appState.rulesetId, lang);
+      if (def) {
+        bindCardHover(el, def);
+        el.addEventListener('click', () => {
+          appState.pinnedCard = def;
+          renderRightPreview();
+        });
+      }
+    });
   }
 
   // ---- LEFT TOP: Opponent Hand (Card Backs) ----

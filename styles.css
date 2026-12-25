@@ -594,6 +594,7 @@ body {
 
 /* ---------- CENTER COLUMN: Dual Official Playmats (Top + Bottom, Maximum Card Size & Minimal Whitespace) ---------- */
 .center-table-col {
+  position: relative;
   display: grid;
   grid-template-rows: 1fr 1fr;
   gap: 4px;
@@ -601,6 +602,165 @@ body {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Live Open Chain Showcase overlaid cleanly at the center seam (zero layout shift) */
+.chain-stage-overlay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 35;
+  pointer-events: none;
+  display: none;
+  max-width: 94%;
+}
+
+.chain-stage-overlay.is-open {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.chain-stage-overlay.is-collapsed {
+  top: 50%;
+  left: auto;
+  right: 10px;
+  transform: translateY(-50%);
+}
+
+.chain-stage-pill {
+  pointer-events: auto;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  box-shadow: 0 4px 14px rgba(60, 35, 15, 0.25);
+}
+
+.chain-stage-box {
+  pointer-events: auto;
+  background: rgba(255, 252, 248, 0.96);
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 7px 10px 8px;
+  box-shadow: 0 10px 28px rgba(55, 34, 16, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.chain-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  color: var(--text);
+}
+
+.chain-stage-hide-btn {
+  padding: 2px 8px !important;
+  font-size: 10.5px !important;
+}
+
+.chain-stage-cards {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.chain-open-card {
+  flex: 0 0 92px;
+  width: 92px;
+  background: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  animation: chainCardFlipOpen 0.32s cubic-bezier(0.2, 0.88, 0.3, 1.08);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.chain-open-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.chain-open-card.is-next {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 2px rgba(217, 115, 54, 0.25);
+}
+
+.chain-open-card.is-done {
+  opacity: 0.56;
+  filter: grayscale(0.35);
+}
+
+.chain-open-card.is-neg {
+  opacity: 0.65;
+  border-color: #c92a2a;
+}
+
+.chain-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+}
+
+.chain-card-no {
+  font-size: 10px;
+  font-weight: 900;
+  color: #ffffff;
+  background: #33261d;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.chain-card-state {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.chain-card-state.is-next { background: #fff3dc; color: #9a3412; border: 1px solid #f0b37e; }
+.chain-card-state.is-done { background: #ece6df; color: #706052; }
+.chain-card-state.is-neg  { background: #fee2e2; color: #b91c1c; }
+
+.chain-card-img-box {
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #f5ede4;
+}
+
+.chain-card-img-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.chain-card-caption {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@keyframes chainCardFlipOpen {
+  0%   { opacity: 0; transform: perspective(600px) rotateY(85deg) scale(0.86); }
+  100% { opacity: 1; transform: perspective(600px) rotateY(0deg) scale(1); }
 }
 
 .single-playmat {
@@ -2021,4 +2181,102 @@ body {
 @keyframes rippleExpand {
   0%   { transform: translate(-50%, -50%) scale(0.5); opacity: 0.95; }
   100% { transform: translate(-50%, -50%) scale(3.4); opacity: 0; }
+}
+
+/* Support Cut-In Flip-Open Card Popup (Non-blocking, disappears cleanly after ~1.45s) */
+.anim-cutin-popup {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: rgba(255, 252, 247, 0.97);
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(55, 32, 12, 0.32);
+  pointer-events: none;
+  animation: cutInRevealFade 1.46s cubic-bezier(0.2, 0.85, 0.25, 1) forwards;
+}
+
+.anim-cutin-card-wrap {
+  width: 104px;
+  aspect-ratio: 63 / 88;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: 0 6px 16px rgba(60, 35, 15, 0.22);
+  flex-shrink: 0;
+  animation: cutInCardFlip 0.38s cubic-bezier(0.18, 0.9, 0.3, 1.1);
+}
+
+.anim-cutin-card-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.anim-cutin-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 220px;
+}
+
+.anim-cutin-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.anim-cutin-chain {
+  background: #33261d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+.anim-cutin-src {
+  background: #fff3e4;
+  color: #9a4515;
+  border: 1px solid #f0c29a;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+.anim-cutin-badge {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--accent);
+}
+
+.anim-cutin-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.anim-cutin-jutsu {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2f6db0;
+}
+
+@keyframes cutInCardFlip {
+  0%   { transform: perspective(700px) rotateY(90deg) scale(0.84); opacity: 0.2; }
+  100% { transform: perspective(700px) rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes cutInRevealFade {
+  0%   { opacity: 0; transform: translate(-50%, -44%) scale(0.92); }
+  12%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  80%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -54%) scale(0.97); }
 }

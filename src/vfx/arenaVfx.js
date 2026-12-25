@@ -181,11 +181,58 @@
     spawnFloatText(pos.x, pos.y - 20, tr(key, null, fallback), cls);
   }
 
-  NCG.playBattleAnim = function playBattleAnim(event, { activeHandIdx = 0, topIdx = 1 } = {}) {
+  function animateSupportCutIn(event, cardLang = 'en') {
+    if (!event || !event.cardId) return;
+    const layer = getLayer();
+    // Remove any previous cut-in popup cleanly so rapid chains stay crisp
+    layer.querySelectorAll('.anim-cutin-popup').forEach((n) => n.remove());
+
+    const arenaEl = document.getElementById('arena-root');
+    const center = centerOf(arenaEl) || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const uiLang = typeof NCG.getUiLang === 'function' ? NCG.getUiLang() : 'zh';
+    const displayName =
+      uiLang === 'en'
+        ? event.cardNameEn || event.cardName
+        : uiLang === 'ja'
+        ? event.cardNameJa || event.cardName
+        : event.cardName;
+    const displayJutsu = uiLang === 'en' ? event.jutsuNameEn || event.jutsuName : event.jutsuName;
+    const badge = tr('animCutInBadge', null, 'Support Cut-In!');
+    const srcText =
+      event.sourceZone === 'hand'
+        ? tr('animFromHand', null, 'From Hand')
+        : tr('animFromSet', null, 'Flipped Face-Up');
+
+    const popup = document.createElement('div');
+    popup.className = 'anim-cutin-popup';
+    popup.style.left = `${center.x}px`;
+    popup.style.top = `${center.y}px`;
+    popup.innerHTML = `
+      <div class="anim-cutin-card-wrap">
+        <img src="assets/cards/${cardLang}/${event.cardId}.webp" alt="${displayName}" />
+      </div>
+      <div class="anim-cutin-info">
+        <div class="anim-cutin-tags">
+          <span class="anim-cutin-chain">Chain ${event.linkNo || 1}</span>
+          <span class="anim-cutin-src">${srcText}</span>
+        </div>
+        <div class="anim-cutin-badge">${badge}</div>
+        <div class="anim-cutin-name">${displayName}</div>
+        <div class="anim-cutin-jutsu">${displayJutsu}</div>
+      </div>
+    `;
+    layer.appendChild(popup);
+    setTimeout(() => popup.remove(), 1480);
+  }
+
+  NCG.playBattleAnim = function playBattleAnim(event, { activeHandIdx = 0, topIdx = 1, cardLang = 'en' } = {}) {
     if (!event || !event.type) return;
     // Defer 1 frame so freshly rendered DOM nodes (e.g. summoned character) exist with final coordinates
     requestAnimationFrame(() => {
       switch (event.type) {
+        case 'SUPPORT_CUT_IN':
+          animateSupportCutIn(event, cardLang);
+          break;
         case 'DRAW_CARDS':
           animateDrawCards(event.playerIdx, event.count, activeHandIdx);
           break;

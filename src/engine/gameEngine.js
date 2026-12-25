@@ -820,8 +820,13 @@
 
       this.emitVfx('SUPPORT_CUT_IN', {
         playerIdx,
+        cardId: cardInst.def.id,
         cardName: cardInst.def.nameZh,
+        cardNameJa: cardInst.def.nameJa || cardInst.def.nameZh,
+        cardNameEn: cardInst.def.name,
         jutsuName: sup.nameZh,
+        jutsuNameEn: sup.name,
+        sourceZone,
         color: cardInst.def.color,
         linkNo,
       });

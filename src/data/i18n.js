@@ -303,6 +303,13 @@
       animNegate: '無效化！',
       animCancelAtk: '攻擊中斷！',
       animBounce: '彈回手牌！',
+      animCutInBadge: '支援介入！',
+      animFromHand: '手牌發動',
+      animFromSet: '翻開蓋牌',
+      chainStageTitle: '支援介入公開中',
+      chainStageResolving: '倒序逐張結算中（後進先出）',
+      chainStageCollapse: '收合',
+      chainStageExpand: '展開介入卡 ({n})',
     },
 
     ja: {
@@ -587,6 +594,13 @@
       animNegate: '無効化！',
       animCancelAtk: 'アタック中止！',
       animBounce: '手札に戻す！',
+      animCutInBadge: 'サポート介入！',
+      animFromHand: '手札から発動',
+      animFromSet: 'セット公開',
+      chainStageTitle: 'サポート介入公開中',
+      chainStageResolving: '逆順で1枚ずつ解決中（LIFO）',
+      chainStageCollapse: '折りたたむ',
+      chainStageExpand: '介入カードを表示 ({n})',
     },
 
     en: {
@@ -871,6 +885,13 @@
       animNegate: 'Negated!',
       animCancelAtk: 'Attack Interrupted!',
       animBounce: 'Returned to Hand!',
+      animCutInBadge: 'Support Cut-In!',
+      animFromHand: 'From Hand',
+      animFromSet: 'Flipped Face-Up',
+      chainStageTitle: 'Support Intervention Open',
+      chainStageResolving: 'Resolving One-by-One (LIFO)',
+      chainStageCollapse: 'Hide',
+      chainStageExpand: 'Show Chain ({n})',
     },
   };
 
