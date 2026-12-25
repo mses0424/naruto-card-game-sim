@@ -1251,13 +1251,30 @@
       }
     }
 
+    const latestLink = activeLinks[activeLinks.length - 1];
+    const latestJutsu = latestLink
+      ? uiLang === 'en'
+        ? latestLink.cardInst.def.support.name
+        : latestLink.cardInst.def.support.nameZh
+      : '';
+    const stageHeadline = isResolving
+      ? t('chainStageResolving')
+      : latestLink
+      ? t('chainLatestOpened', {
+          n: latestLink.linkNo,
+          name: playerLabel(s.players[latestLink.playerIdx]),
+          card: cardName(latestLink.cardInst.def),
+          jutsu: latestJutsu,
+        })
+      : t('chainStageTitle');
+
     stage.classList.add('is-open');
     stage.classList.remove('is-collapsed');
     stage.innerHTML = `
       <div class="chain-stage-box">
         <div class="chain-stage-head">
           <div class="chain-stage-head-left">
-            <strong>${isResolving ? t('chainStageResolving') : t('chainStageTitle')}</strong>
+            <strong>${stageHeadline}</strong>
             <span class="chain-stage-rule">${t('chainRuleOrderHint')}</span>
           </div>
           <button class="btn chain-stage-hide-btn" id="btn-chain-stage-toggle">${t('chainStageCollapse')}</button>

@@ -296,25 +296,11 @@
     }
 
     /**
-     * Active player declares intent to end turn -> enters LAST_CHANCE window if opponent can respond, else END.
+     * Active player ends turn directly (Official Quick Guide 01: no Last Chance window at End Phase).
      */
     requestEndTurn() {
       if (this.state.phase !== NCG.PHASES.MAIN || this.state.chain || this.state.pendingChainResume || this.state.battle || this.state.pendingPrompt) {
         return false;
-      }
-      const oppIdx = 1 - this.state.activePlayer;
-      const oppQuickSupports = this.getActivatableSupports(oppIdx, 'LAST_CHANCE');
-      if (oppQuickSupports.length > 0) {
-        this.state.phase = NCG.PHASES.LAST_CHANCE;
-        this.state.chain = {
-          trigger: 'LAST_CHANCE',
-          links: [],
-          priorityPlayer: oppIdx,
-          passedCount: 0,
-        };
-        this.log(`⏳ 進入【最終反擊窗口 (Last Chance)】：${this.pName(oppIdx)} 可發動【速攻 (Quick)】支援！`);
-        this.notify();
-        return true;
       }
       this.finishEndPhase();
       return true;
@@ -701,8 +687,6 @@
       } else {
         if (context === 'MAIN') {
           if (!isOwnTurn || this.state.phase !== NCG.PHASES.MAIN || this.state.battle) return [];
-        } else if (context === 'LAST_CHANCE') {
-          if (isOwnTurn) return [];
         } else {
           return [];
         }

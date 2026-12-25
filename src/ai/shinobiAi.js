@@ -147,15 +147,6 @@
           }
         }
 
-        // Priority C: Last Chance Quick Summon (Suigetsu / Choji) if plenty of Chakra & slots
-        if (s.chain.trigger === 'LAST_CHANCE' && e.getActiveChakraCount(aiIdx) >= 3 && ai.characters.length < 4) {
-          const quick = valid.find((c) => c.def.support.timing === 'QUICK');
-          if (quick) {
-            e.activateSupport(aiIdx, quick.uid);
-            return;
-          }
-        }
-
         e.passChainPriority(aiIdx);
         return;
       }
