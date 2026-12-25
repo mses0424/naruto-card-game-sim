@@ -605,11 +605,11 @@ body {
 
 .single-playmat {
   position: relative;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
   border: 1.5px solid var(--border-strong);
   background: #fdf6ee;
-  padding: 3px 4px;
+  padding: 5px 10px;
   box-shadow: var(--shadow-soft);
   height: 100%;
   min-height: 0;
@@ -652,7 +652,7 @@ body {
   height: 100%;
   min-height: 0;
   display: grid;
-  gap: 3px;
+  gap: 6px;
 }
 
 .mat-top .mat-inner {
@@ -706,17 +706,17 @@ body {
   font-weight: 600;
 }
 
-/* Row 1: Character Area (UNLIMITED cards, maximum height, zero wasted margin!) */
+/* Row 1: Character Area (UNLIMITED cards, matching outer width & clean breathing room) */
 .char-row-unlimited {
   min-height: 0;
   height: 100%;
-  padding: 2px 4px;
-  background: rgba(255, 252, 247, 0.52);
+  padding: 3px 8px;
+  background: rgba(255, 252, 247, 0.56);
   border: 1px dashed rgba(200, 173, 147, 0.8);
-  border-radius: 6px;
+  border-radius: 7px;
   display: flex;
   align-items: stretch;
-  gap: 5px;
+  gap: 8px;
   overflow-x: auto;
   overflow-y: hidden;
   flex-wrap: nowrap;
@@ -761,21 +761,25 @@ body {
 
 /* Row 2 (L -> R): 5 Set Supports | Leader Card | Main Deck */
 /* Row 3 (L -> R): 5 Basic Chakra | 1 Summon Card | Trash Pile */
-/* Tightly proportioned 7-card row with zero wasted side whitespace! */
+/* Mathematically exact 7-column grid: zero right-edge clipping at any viewport & balanced gaps across full mat width */
 .mat-7col-row {
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  gap: 5px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  justify-items: center;
   min-height: 0;
   height: 100%;
+  width: 100%;
+  padding: 0 2px;
 }
 
 .slot-cell {
-  flex: 0 1 auto;
   height: 100%;
+  width: auto;
+  max-height: 100%;
+  max-width: 100%;
   aspect-ratio: 63 / 88;
-  max-width: calc((100% - 30px) / 7);
   background: rgba(255, 252, 247, 0.72);
   border: 1px dashed rgba(200, 173, 147, 0.85);
   border-radius: 6px;
@@ -785,6 +789,7 @@ body {
   align-items: center;
   justify-content: center;
   min-height: 0;
+  min-width: 0;
   overflow: hidden;
   position: relative;
 }
@@ -832,7 +837,7 @@ body {
   width: 100%;
 }
 
-/* Compact Leader buttons overlaid cleanly along bottom edge so Leader card stays 100% full size! */
+/* Crisp, legible Leader action bar at bottom edge */
 .leader-inline-btns {
   position: absolute;
   bottom: 2px;
@@ -840,6 +845,10 @@ body {
   right: 2px;
   display: flex;
   gap: 2px;
+  padding: 2px;
+  border-radius: 5px;
+  background: rgba(255, 251, 246, 0.92);
+  box-shadow: 0 1px 5px rgba(40, 25, 10, 0.25);
   z-index: 6;
 }
 
@@ -848,7 +857,12 @@ body {
   padding: 1px 2px;
   font-size: 9px;
   line-height: 1.25;
-  box-shadow: 0 1px 4px rgba(40, 25, 10, 0.35);
+}
+
+.leader-inline-btns .btn:disabled {
+  opacity: 0.55;
+  background: #f5ede4;
+  color: #8c7767;
 }
 
 /* Summon Card 90-degree rest — fills entire slot! */
