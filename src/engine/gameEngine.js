@@ -906,6 +906,8 @@
 
     /**
      * Step exactly ONE link of the LIFO chain (for interactive step-by-step UI).
+     * Each card resolves completely on its own step, and Attack Battle Damage
+     * runs as its own clean final step afterward so players see every summon/heal/effect clearly!
      */
     resolveNextChainLink() {
       if (this.state.pendingPrompt) return false;
@@ -924,17 +926,36 @@
           this.notify();
           return true;
         }
+        if (this.checkWinCondition()) {
+          this.state.pendingChainResume = null;
+          this.notify();
+          return true;
+        }
+        if (resume.nextIndex < 0 && this.state.pendingChainResume) {
+          if (resume.trigger === 'ATTACK' && this.state.battle) {
+            // Pause 1 clean step so the last card's full effect (e.g. Karin Summon +2 LIFE) is visibly complete before battle damage!
+            resume.awaitingBattleFinish = true;
+          } else {
+            const trigger = resume.trigger;
+            this.state.pendingChainResume = null;
+            this._finishPostChainPhase(trigger);
+          }
+        }
+        this.notify();
+        return true;
       }
 
-      // If all links have been resolved, finish battle damage / end phase immediately
-      if (resume.nextIndex < 0 && this.state.pendingChainResume) {
+      if (resume.awaitingBattleFinish) {
         const trigger = resume.trigger;
         this.state.pendingChainResume = null;
         if (!this.checkWinCondition()) {
           this._finishPostChainPhase(trigger);
         }
+        this.notify();
+        return true;
       }
 
+      this.state.pendingChainResume = null;
       this.notify();
       return true;
     }
@@ -974,12 +995,16 @@
 
       if (this.stepByStepChain) {
         // In step-by-step mode, after answering a prompt (e.g. Suigetsu Scry),
-        // only finish automatically if NO more links remain; otherwise wait for user to step the next link!
+        // pause on awaitingBattleFinish if ATTACK remains, or finish if non-attack & no links remain.
         if (resume.nextIndex < 0) {
-          const trigger = resume.trigger;
-          this.state.pendingChainResume = null;
-          if (!this.checkWinCondition()) {
-            this._finishPostChainPhase(trigger);
+          if (resume.trigger === 'ATTACK' && this.state.battle) {
+            resume.awaitingBattleFinish = true;
+          } else {
+            const trigger = resume.trigger;
+            this.state.pendingChainResume = null;
+            if (!this.checkWinCondition()) {
+              this._finishPostChainPhase(trigger);
+            }
           }
         }
         return;

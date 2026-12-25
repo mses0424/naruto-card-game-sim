@@ -1735,15 +1735,19 @@
           </div>
         </div>
       `;
-    } else if (s.pendingChainResume && !s.pendingPrompt && s.pendingChainResume.nextIndex >= 0) {
+    } else if (s.pendingChainResume && !s.pendingPrompt && (s.pendingChainResume.nextIndex >= 0 || s.pendingChainResume.awaitingBattleFinish)) {
       const res = s.pendingChainResume;
-      const nextLink = res.links[res.nextIndex];
-      const nextJutsu =
-        NCG.getUiLang() === 'en' ? nextLink.cardInst.def.support.name : nextLink.cardInst.def.support.nameZh;
+      const isBattleFinish = Boolean(res.awaitingBattleFinish && res.nextIndex < 0);
+      const nextLink = isBattleFinish ? null : res.links[res.nextIndex];
+      const nextJutsu = nextLink
+        ? NCG.getUiLang() === 'en'
+          ? nextLink.cardInst.def.support.name
+          : nextLink.cardInst.def.support.nameZh
+        : '';
       const reversedStackHtml = [...res.links]
         .reverse()
         .map((l) => {
-          const isNext = l.linkNo === nextLink.linkNo;
+          const isNext = Boolean(nextLink && l.linkNo === nextLink.linkNo);
           const isDone = Boolean(l.resolved);
           const jName = NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh;
           const statusTag = l.negated
@@ -1753,16 +1757,23 @@
             : isNext
             ? ` [${t('chainTagNext')}]`
             : '';
-          return `<div class="dock-chain-item ${isNext ? 'is-next' : isDone ? 'is-done' : ''}">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${jName}】${statusTag}</div>`;
+          return `<div class="dock-chain-item ${isNext ? 'is-next' : isDone ? 'is-done' : ''}" data-chain-card-id="${l.cardInst.def.id}">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${jName}】${statusTag}</div>`;
         })
         .join('');
+      const isCancelled = Boolean(s.battle && s.battle.cancelled);
+      const subText = isBattleFinish
+        ? t(isCancelled ? 'chainFinishCancelledSub' : 'chainFinishBattleSub')
+        : t('chainResolveSub', { n: nextLink.linkNo, card: cardName(nextLink.cardInst.def), jutsu: nextJutsu });
+      const btnText = isBattleFinish
+        ? t(isCancelled ? 'chainFinishCancelledBtn' : 'chainFinishBattleBtn')
+        : t('chainResolveStepBtn', { n: nextLink.linkNo });
       dockSpecialHtml = `
         <div class="dock-confirm-box is-chain">
           <div class="dock-confirm-title">${t('chainResolveTitle')}</div>
-          <div class="dock-confirm-sub">${t('chainResolveSub', { n: nextLink.linkNo, card: cardName(nextLink.cardInst.def), jutsu: nextJutsu })}</div>
+          <div class="dock-confirm-sub">${subText}</div>
           <div class="dock-chain-list">${reversedStackHtml}</div>
           <div class="dock-confirm-btns">
-            <button class="btn btn-primary" id="dock-chain-step">${t('chainResolveStepBtn', { n: nextLink.linkNo })}</button>
+            <button class="btn btn-primary" id="dock-chain-step">${btnText}</button>
           </div>
         </div>
       `;
@@ -1787,7 +1798,7 @@
       const stackSummary =
         s.chain.links.length > 0
           ? `<div class="dock-chain-list">${s.chain.links
-              .map((l) => `<div class="dock-chain-item">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
+              .map((l) => `<div class="dock-chain-item" data-chain-card-id="${l.cardInst.def.id}">C${l.linkNo} ${playerLabel(s.players[l.playerIdx])}：【${NCG.getUiLang() === 'en' ? l.cardInst.def.support.name : l.cardInst.def.support.nameZh}】</div>`)
               .join('')}</div>`
           : '';
       // Do NOT list all playable supports as buttons here — player clicks glowing cards directly!
@@ -1835,6 +1846,11 @@
     if (scryTopBtn) scryTopBtn.addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: s.pendingPrompt.playerIdx, answer: 'TOP' }));
     const scryBotBtn = document.getElementById('dock-scry-bottom');
     if (scryBotBtn) scryBotBtn.addEventListener('click', () => dispatchAction('RESOLVE_PROMPT', { playerIdx: s.pendingPrompt.playerIdx, answer: 'BOTTOM' }));
+
+    strip.querySelectorAll('[data-chain-card-id]').forEach((item) => {
+      const def = NCG.getCard(item.dataset.chainCardId, appState.rulesetId, appState.cardLang);
+      if (def) bindCardHover(item, def);
+    });
 
     const dockStepBtn = document.getElementById('dock-chain-step');
     if (dockStepBtn && s.pendingChainResume) {

@@ -596,6 +596,7 @@
         let summoned = null;
         if (p.characters.length < NCG.LIMITS.MAX_CHARACTER_SLOTS) {
           summoned = engine.summonCardInstanceToField(playerIdx, cardInst, { free: true, fromSupport: true });
+          if (summoned) engine.emitVfx('KUCHIYOSE', { playerIdx, targetUid: summoned.uid });
         }
         let target = targetUid ? engine.findCharacterByUid(targetUid) : null;
         if (!targetUid) {
@@ -668,6 +669,7 @@
         let summoned = null;
         if (p.characters.length < NCG.LIMITS.MAX_CHARACTER_SLOTS) {
           summoned = engine.summonCardInstanceToField(playerIdx, cardInst, { free: true, fromSupport: true });
+          if (summoned) engine.emitVfx('KUCHIYOSE', { playerIdx, targetUid: summoned.uid });
         }
         if (engine.state.battle) {
           engine.state.battle.cancelled = true;
@@ -764,6 +766,7 @@
         let summoned = null;
         if (p.characters.length < NCG.LIMITS.MAX_CHARACTER_SLOTS) {
           summoned = engine.summonCardInstanceToField(playerIdx, cardInst, { free: true, fromSupport: true });
+          if (summoned) engine.emitVfx('KUCHIYOSE', { playerIdx, targetUid: summoned.uid });
         }
         engine.modifyLife(playerIdx, 2, '香燐回復');
         engine.emitVfx('HEAL_AURA', { playerIdx, text: '+2 LIFE 回復！' });
@@ -811,6 +814,7 @@
         let summoned = null;
         if (p.characters.length < NCG.LIMITS.MAX_CHARACTER_SLOTS) {
           summoned = engine.summonCardInstanceToField(playerIdx, cardInst, { free: true, fromSupport: true });
+          if (summoned) engine.emitVfx('KUCHIYOSE', { playerIdx, targetUid: summoned.uid });
         }
 
         if (isGC) {

@@ -529,6 +529,29 @@
       assert(e2.resolveNextChainLink(), 'Step 2 resolves Chain 1');
       assert(e2.state.pendingChainResume === null, 'Chain resolution complete');
       assert(e2.state.players[0].characters.length === 1 && e2.state.players[1].characters.length === 1, 'Both units survived negated Rasengan');
+
+      // D. Karin (N-018) on opponent's turn summons directly onto Defender's Character Area & heals +2 LIFE BEFORE Battle Damage step!
+      const e3 = new NCG.NarutoGameEngine({ stepByStepChain: true });
+      e3.startMatch({ rulesetId: 'JUMP_FESTA_2027', mode: 'SANDBOX_2P', firstPlayer: 0, skipMulligan: true });
+      e3.state.players[0].hand = [];
+      e3.state.players[1].hand = [];
+      e3.state.players[0].turnsTaken = 2;
+      const ino = placeChar(e3, 0, 'N-011'); // 3 DMG
+      const karin = setSup(e3, 1, 'N-018');
+      e3.declareAttack(0, { attackerKind: 'CHARACTER', attackerUid: ino.uid, targetKind: 'LEADER' });
+      assert(e3.activateSupport(1, karin.uid), 'Defender activates Karin on opponent turn');
+      passChainToResolve(e3);
+      assert(e3.state.pendingChainResume && e3.state.pendingChainResume.nextIndex === 0, 'Pauses before resolving Karin');
+      // Step 1: Karin resolves COMPLETELY (summons onto field + heals +2 LIFE to 17) BEFORE battle damage!
+      assert(e3.resolveNextChainLink(), 'Resolves Karin link completely');
+      assert(e3.state.players[1].characters.some((c) => c.def.id === 'N-018'), 'Karin summoned directly onto Defender Character Area on opponent turn!');
+      assert(e3.state.players[1].leader.life === 17, 'Defender healed +2 LIFE (15 -> 17) before battle damage');
+      assert(e3.state.pendingChainResume && e3.state.pendingChainResume.awaitingBattleFinish === true, 'Pauses cleanly before battle damage');
+      // Step 2: Battle damage resolves cleanly (17 - 3 = 14)
+      assert(e3.resolveNextChainLink(), 'Resolves battle damage step');
+      assert(e3.state.players[1].leader.life === 14, 'Battle damage applied after Karin finished (17 - 3 = 14)');
+      assert(e3.state.players[1].characters.some((c) => c.def.id === 'N-018'), 'Karin remains on Defender Character Area');
+      assert(e3.state.pendingChainResume === null, 'Attack flow finished cleanly');
     });
 
     // Render test results
