@@ -74,7 +74,7 @@
   };
 
   NCG.LIMITS = {
-    MAX_CHARACTER_SLOTS: 99, // Character Area has no card limit per user spec
+    MAX_CHARACTER_SLOTS: Infinity, // Character Area is strictly UNLIMITED (∞)
     MAX_SUPPORT_SLOTS: 5,    // Support / Set Area strictly max 5 cards
     CHAKRA_POOL_SIZE: 5,     // 5 basic Chakra cards
     STARTING_HAND_SIZE: 5,
