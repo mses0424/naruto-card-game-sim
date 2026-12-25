@@ -26,7 +26,7 @@
       return `
         <div class="ncg-card ncg-card-facedown ${compact ? 'compact' : ''} ${selectable ? 'selectable' : ''}">
           <div class="card-img-frame">
-            <img class="card-official-img" src="assets/cards/card_back_main.svg" alt="NARUTO CARD BACK" />
+            <img class="card-official-img" src="assets/cards/card_back_main.jpg" alt="NARUTO CARD BACK" />
             ${badgeText ? `<div class="card-tags-overlay"><span class="card-tag tag-neutral">${badgeText}</span></div>` : ''}
           </div>
         </div>

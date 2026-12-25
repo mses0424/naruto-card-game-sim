@@ -996,7 +996,7 @@
             ? oppPlayer.hand
                 .map(
                   () =>
-                    `<div class="opp-hand-back"><img src="assets/cards/card_back_main.svg" alt="Card Back" /></div>`
+                    `<div class="opp-hand-back"><img src="assets/cards/card_back_main.jpg" alt="Card Back" /></div>`
                 )
                 .join('')
             : `<span style="font-size:11px;color:var(--muted);">手牌 0 張</span>`
@@ -1371,7 +1371,7 @@
     const deckCellHtml = `
       <div class="slot-cell filled-slot">
         <div class="pile-box" title="主牌組（剩餘 ${player.deck.length} 張）">
-          <img src="assets/cards/card_back_main.svg" alt="Deck Card Back" />
+          <img src="assets/cards/card_back_main.jpg" alt="Deck Card Back" />
           <span class="pile-count-badge">${player.deck.length}</span>
         </div>
       </div>
@@ -1387,7 +1387,7 @@
             <div class="slot-card-frame">
               <div class="ncg-card compact">
                 <div class="card-img-frame">
-                  <img class="card-official-img" src="${c.faceUp ? `assets/cards/${lang}/C-001.webp` : 'assets/cards/card_back_chakra.svg'}" alt="Chakra ${i + 1}" />
+                  <img class="card-official-img" src="${c.faceUp ? `assets/cards/${lang}/C-001.webp` : 'assets/cards/card_back_main.jpg'}" alt="Chakra ${i + 1}" />
                 </div>
               </div>
             </div>
