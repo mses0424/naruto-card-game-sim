@@ -829,12 +829,23 @@
       const chain = this.state.chain;
       if (!chain || chain.priorityPlayer !== playerIdx) return false;
 
+      // If Defender declines to intervene on an Attack (0 supports opened), proceed directly to battle damage without asking Attacker!
+      if (
+        chain.trigger === 'ATTACK' &&
+        chain.links.length === 0 &&
+        this.state.battle &&
+        playerIdx === this.state.battle.defenderPlayer
+      ) {
+        this.resolveChain();
+        this.notify();
+        return true;
+      }
+
       chain.passedCount += 1;
       if (chain.passedCount >= 2) {
         this.resolveChain();
       } else {
         chain.priorityPlayer = 1 - playerIdx;
-        // For ATTACK trigger, ALWAYS give both Defender & Attacker an explicit intervention step (even with 0 supports, for bluffing & clear pacing)!
         if (chain.trigger !== 'ATTACK') {
           const nextValid = this.getActivatableSupports(chain.priorityPlayer, chain.trigger);
           if (nextValid.length === 0) {

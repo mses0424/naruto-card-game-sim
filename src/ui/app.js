@@ -1154,7 +1154,7 @@
           : cardName(tgtObj.def)
         : playerLabel(defP);
       const prioIdx = s.chain.priorityPlayer;
-      const passLbl = s.chain.passedCount >= 1 ? t('chainPassResolve') : t('chainPassNext');
+      const passLbl = s.chain.links.length === 0 ? t('chainPassResolve') : s.chain.passedCount >= 1 ? t('chainPassResolve') : t('chainPassNext');
 
       stage.classList.add('is-open', 'is-banner');
       stage.classList.remove('is-collapsed');
@@ -2047,7 +2047,7 @@
         : t('chainGenericTitle');
       const passBtnLabel =
         s.chain.trigger === 'ATTACK'
-          ? s.chain.passedCount >= 1
+          ? s.chain.links.length === 0 || s.chain.passedCount >= 1
             ? t('chainPassResolve')
             : t('chainPassNext')
           : t('chainPassChain');
