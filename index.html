@@ -40,6 +40,7 @@
 
     <div class="topbar-controls">
       <button class="btn duel-rules-quick-btn" id="btn-duel-rules-modal" data-i18n="duelQuickRules">規則速查</button>
+      <button class="account-pill-btn" id="btn-open-account" title="帳號／登入"></button>
       <select id="ui-lang-select" class="select-ctrl" title="切換網頁顯示語言">
         <option value="zh">繁體中文</option>
         <option value="ja">日本語</option>
@@ -101,6 +102,7 @@
 
   <!-- MODALS -->
   <div id="modal-root"></div>
+  <div id="auth-modal-root"></div>
 
   <script src="src/engine/constants.js"></script>
   <script src="src/data/i18n.js"></script>
@@ -108,6 +110,7 @@
   <script src="src/effects/cardEffects.js"></script>
   <script src="src/engine/gameEngine.js"></script>
   <script src="src/ai/shinobiAi.js"></script>
+  <script src="src/auth/authManager.js"></script>
   <script src="src/net/multiplayer.js"></script>
   <script src="src/vfx/arenaVfx.js"></script>
   <script src="src/ui/cardRenderer.js"></script>

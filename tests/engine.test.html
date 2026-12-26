@@ -25,8 +25,10 @@
   <script src="../src/engine/gameEngine.js"></script>
   <script src="../src/ai/shinobiAi.js"></script>
   <script src="../src/net/multiplayer.js"></script>
+  <script src="../src/auth/authManager.js"></script>
   <script>
     const results = [];
+    const asyncTests = [];
     function assert(cond, msg) {
       if (!cond) throw new Error(msg || 'Assertion failed');
     }
@@ -37,6 +39,9 @@
       } catch (e) {
         results.push({ name, ok: false, error: e.message });
       }
+    }
+    function asyncTest(name, fn) {
+      asyncTests.push({ name, fn });
     }
 
     function createEngine(rulesetId = 'JUMP_FESTA_2027', p0Deck = NCG.PRESET_DECKS.DEMO_RED_NARUTO, p1Deck = NCG.PRESET_DECKS.DEMO_BLUE_SASUKE) {
@@ -583,18 +588,84 @@
       c2.disconnect();
     });
 
-    // Render test results
-    const passed = results.filter((r) => r.ok).length;
-    const sumEl = document.getElementById('summary');
-    sumEl.textContent = `測試完成：${passed} / ${results.length} 項全部${passed === results.length ? '通過 ✅' : '有失敗 ❌'}`;
-    sumEl.className = `summary ${passed === results.length ? 'pass' : 'fail'}`;
-    document.getElementById('results').innerHTML = results
-      .map(
-        (r) =>
-          `<div class="row"><span>${r.name}</span><span class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS ✅' : 'FAIL ❌ ' + r.error}</span></div>`
-      )
-      .join('');
-    window.__TEST_SUMMARY__ = { passed, total: results.length, results };
+    // 21. Account / Guest Login, Guest-to-Account Upgrade, Password Check & Cross-Device Backup Code
+    asyncTest('21. 帳號系統驗證（訪客登入、升級正式帳號保留牌組與好友、密碼雜湊驗證、跨裝置備份碼匯出匯入）', async () => {
+      const prevDb = localStorage.getItem('NCG_ACCOUNTS_DB_V1');
+      const prevSess = localStorage.getItem('NCG_AUTH_SESSION_V1');
+      try {
+        localStorage.removeItem('NCG_ACCOUNTS_DB_V1');
+        localStorage.removeItem('NCG_AUTH_SESSION_V1');
+        const am = new NCG.AuthManager();
+        assert(!am.hasSession(), 'Fresh AuthManager has no session');
+
+        // Guest login + save custom deck & friend
+        const g = am.loginAsGuest();
+        assert(g.ok && g.session.isGuest === true, 'Guest login succeeds');
+        const guestId = g.session.playerId;
+        am.saveDecks([{ id: 'D1', name: '鳴人測試牌組', leaderId: 'N-001', cards: [] }]);
+        am.saveFriends([{ playerId: 'NCG-9999', nickname: '好友佐助' }]);
+        am.recordMatch(true);
+
+        // Upgrade Guest -> Registered Account (must keep playerId, decks, friends, stats!)
+        const upg = await am.upgradeGuestToAccount({
+          username: 'naruto_qa',
+          password: 'pass1234',
+          nickname: '木葉第七代',
+          avatarLeaderId: 'ST01-001',
+        });
+        assert(upg.ok && !upg.session.isGuest && upg.session.username === 'naruto_qa', 'Guest upgraded to full account');
+        assert(upg.session.playerId === guestId, 'Player ID preserved after upgrade');
+        assert(upg.session.savedDecks.length === 1 && upg.session.friends.length === 1, 'Decks and friends preserved after upgrade');
+        assert(upg.session.stats.wins === 1, 'Win stat preserved after upgrade');
+
+        // Export backup code
+        const backup = am.exportBackupCode();
+        assert(backup && backup.startsWith('NSIM1_'), 'Backup code exported');
+
+        // Logout & test wrong/right password login
+        am.logout();
+        assert(!am.hasSession(), 'Logged out cleanly');
+        const badLogin = await am.login({ username: 'naruto_qa', password: 'wrong' });
+        assert(!badLogin.ok && badLogin.code === 'WRONG_PASSWORD', 'Wrong password rejected');
+        const okLogin = await am.login({ username: 'naruto_qa', password: 'pass1234' });
+        assert(okLogin.ok && okLogin.session.nickname === '木葉第七代', 'Correct password signs in');
+
+        // Wipe DB and restore purely from NSIM1_ backup code
+        localStorage.removeItem('NCG_ACCOUNTS_DB_V1');
+        localStorage.removeItem('NCG_AUTH_SESSION_V1');
+        const am2 = new NCG.AuthManager();
+        const imp = am2.importBackupCode(backup);
+        assert(imp.ok && imp.session.username === 'naruto_qa' && imp.session.savedDecks.length === 1, 'Backup code restored account + decks cleanly');
+      } finally {
+        if (prevDb === null) localStorage.removeItem('NCG_ACCOUNTS_DB_V1');
+        else localStorage.setItem('NCG_ACCOUNTS_DB_V1', prevDb);
+        if (prevSess === null) localStorage.removeItem('NCG_AUTH_SESSION_V1');
+        else localStorage.setItem('NCG_AUTH_SESSION_V1', prevSess);
+      }
+    });
+
+    // Run async tests then render test results
+    (async () => {
+      for (const item of asyncTests) {
+        try {
+          await item.fn();
+          results.push({ name: item.name, ok: true });
+        } catch (e) {
+          results.push({ name: item.name, ok: false, error: e.message });
+        }
+      }
+      const passed = results.filter((r) => r.ok).length;
+      const sumEl = document.getElementById('summary');
+      sumEl.textContent = `測試完成：${passed} / ${results.length} 項全部${passed === results.length ? '通過 ✅' : '有失敗 ❌'}`;
+      sumEl.className = `summary ${passed === results.length ? 'pass' : 'fail'}`;
+      document.getElementById('results').innerHTML = results
+        .map(
+          (r) =>
+            `<div class="row"><span>${r.name}</span><span class="${r.ok ? 'ok' : 'err'}">${r.ok ? 'PASS ✅' : 'FAIL ❌ ' + r.error}</span></div>`
+        )
+        .join('');
+      window.__TEST_SUMMARY__ = { passed, total: results.length, results };
+    })();
   </script>
 </body>
 </html>

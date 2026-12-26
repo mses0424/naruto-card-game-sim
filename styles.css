@@ -3410,3 +3410,299 @@ body.page-mode-duel .topbar-portal-left {
   82%  { opacity: 1; }
   100% { opacity: 0; }
 }
+
+/* ================= ACCOUNT PILL, AUTH MODAL & DECK PROGRESS ================= */
+.account-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(216, 188, 160, 0.7);
+  border-radius: 999px;
+  padding: 2.5px 10px 2.5px 4px;
+  cursor: pointer;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  transition: all 0.16s ease;
+  white-space: nowrap;
+}
+
+.account-pill-btn:hover {
+  background: #ffffff;
+  border-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(217, 96, 38, 0.15);
+}
+
+.acct-pill-login {
+  padding: 2px 7px;
+  color: var(--accent);
+  font-weight: 800;
+}
+
+.acct-pill-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--accent);
+}
+
+.acct-pill-name {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-pill-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.acct-pill-badge.is-guest {
+  background: #f5ebe0;
+  color: #82654d;
+}
+
+.acct-pill-badge.is-member {
+  background: #fff0e2;
+  color: #b54512;
+}
+
+.auth-backdrop {
+  z-index: 125;
+}
+
+.auth-modal-box {
+  max-width: 460px !important;
+  padding: 26px 28px !important;
+  border: none !important;
+  border-top: 4px solid var(--accent) !important;
+  border-radius: 22px !important;
+}
+
+.auth-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: rgba(244, 232, 218, 0.65);
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 14px;
+}
+
+.auth-tab-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+  padding: 7px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.auth-tab-btn.active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 2px 8px rgba(132, 84, 44, 0.12);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  padding: 10px 14px !important;
+  font-size: 13.5px !important;
+  border-radius: 11px !important;
+  margin-top: 2px;
+}
+
+.auth-avatar-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.auth-avatar-picker {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.avatar-pick-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  padding: 2px;
+  border: 2px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.auth-avatar-picker.compact .avatar-pick-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+
+.avatar-pick-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 9px;
+  display: block;
+}
+
+.avatar-pick-btn.active {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(217, 96, 38, 0.28);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  color: #b49a84;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(212, 182, 152, 0.55);
+}
+
+.auth-guest-btn {
+  width: 100%;
+  padding: 10px 14px !important;
+  font-size: 13px !important;
+  border-radius: 11px !important;
+}
+
+.auth-error-msg {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-left: 3px solid #dc2626;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.auth-quick-list {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.auth-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.account-summary-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 12px 0 16px;
+  border-bottom: 1px solid rgba(212, 182, 152, 0.45);
+  margin-bottom: 14px;
+}
+
+.account-big-avatar {
+  width: 66px;
+  height: 92px;
+  border-radius: 10px;
+  object-fit: cover;
+  box-shadow: 0 6px 16px rgba(72, 42, 16, 0.2);
+  flex-shrink: 0;
+}
+
+.auth-section-block {
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(212, 182, 152, 0.45);
+}
+
+.auth-section-block h4 {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+
+.db-side-clean {
+  background: rgba(255, 255, 255, 0.85) !important;
+  border: none !important;
+  box-shadow: 0 8px 26px rgba(128, 82, 42, 0.08) !important;
+}
+
+.db-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.db-progress-track {
+  height: 7px;
+  border-radius: 999px;
+  background: #f3e5d6;
+  overflow: hidden;
+}
+
+.db-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e5823c, #d96026);
+  transition: width 0.22s ease;
+}
+
+.db-progress-fill.is-ready {
+  background: linear-gradient(90deg, #3c9864, #287a4b);
+}
+
+.db-progress-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #a8551e;
+}
+
+.db-progress-label.is-ready {
+  color: #246e44;
+}

@@ -39,6 +39,9 @@
     try {
       localStorage.setItem(STORAGE_DECKS_KEY, JSON.stringify(decks));
     } catch {}
+    if (auth && auth.hasSession()) {
+      auth.saveDecks(decks);
+    }
   }
 
   const appState = {
@@ -99,6 +102,14 @@
     galleryQuery: '',
     gallerySelectedId: 'N-001',
 
+    // Auth & Account UI state
+    authModalOpen: false,
+    authModalTab: 'login', // 'login' | 'register'
+    authSelectedAvatar: 'N-001',
+    authError: '',
+    authSwitchMode: false,
+    matchResultRecorded: false,
+
     // Deck builder state
     builderDeckName: '我的鳴人牌組',
     builderLeaderId: 'N-001',
@@ -112,6 +123,7 @@
   let engine = null;
   let ai = null;
   let net = null;
+  let auth = null;
   let queueTickTimer = null;
 
   function showSocialNotice(text) {
@@ -140,7 +152,18 @@
     }, 1000);
   }
 
+  function recordMatchResultIfNeeded(state) {
+    if (!state || state.winner === null || appState.matchResultRecorded || !auth || !auth.hasSession()) return;
+    if (state.mode === 'SANDBOX_2P') return;
+    appState.matchResultRecorded = true;
+    const localIdx = state.mode === 'ONLINE_PVP' && net ? net.getLocalPlayerIdx() : 0;
+    auth.recordMatch(state.winner === localIdx);
+    renderAccountPill();
+  }
+
   function init() {
+    auth = new NCG.AuthManager();
+
     engine = new NCG.NarutoGameEngine({
       stepByStepChain: true,
       onStateChange: (state) => {
@@ -157,6 +180,7 @@
           appState.pinnedCard = null;
           appState.selectedHandUid = null;
         }
+        recordMatchResultIfNeeded(state);
         if (net && net.role === 'HOST' && net.connected) {
           net.broadcastState(state);
         }
@@ -192,6 +216,7 @@
           if (sel) sel.value = rulesetId;
         }
         appState.mode = 'ONLINE_PVP';
+        appState.matchResultRecorded = false;
         appState.queueState = { searching: false, message: '' };
         if (role === 'HOST') startOnlineHostMatch();
         switchTab('arena');
@@ -219,6 +244,7 @@
       onStateSync: (remoteState) => {
         appState.mode = 'ONLINE_PVP';
         engine.state = remoteState;
+        recordMatchResultIfNeeded(remoteState);
         clearInteractiveModes();
         if (appState.activeTab !== 'arena') {
           switchTab('arena');
@@ -274,11 +300,20 @@
         showSocialNotice(`⚔️ 好友「${inv.fromName}」向你發起對戰邀請！`);
         renderSocialToasts();
       },
+      onFriendsChanged: (friendsList) => {
+        if (auth && auth.hasSession()) auth.saveFriends(friendsList);
+      },
     });
 
     const params = new URLSearchParams(window.location.search);
     const inviteRoom = params.get('room');
     if (inviteRoom) appState.joinRoomInput = inviteRoom.toUpperCase();
+
+    if (auth.hasSession()) {
+      applyAuthSessionToApp(auth.getSession(), true);
+    } else {
+      appState.authModalOpen = true;
+    }
 
     const initDeck = getDeckConfig(appState.p0DeckId);
     const initLeader = NCG.getCard(initDeck.leaderId, appState.rulesetId, appState.cardLang);
@@ -288,6 +323,8 @@
     bindTopControls();
     applyStaticI18n();
     startLocalMatch('VS_AI', false);
+    renderAccountPill();
+    renderAuthModal();
     renderHub();
     renderSocialToasts();
     renderGallery();
@@ -318,6 +355,8 @@
     NCG.setUiLang(lang);
     applyStaticI18n();
     updateDuelHeaderStatus();
+    renderAccountPill();
+    renderAuthModal();
     renderHub();
     renderArena();
     renderGallery();
@@ -410,6 +449,16 @@
   function bindTopControls() {
     document.getElementById('brand-home').addEventListener('click', () => returnToLobbyPage());
 
+    const acctBtn = document.getElementById('btn-open-account');
+    if (acctBtn) {
+      acctBtn.addEventListener('click', () => {
+        appState.authModalOpen = true;
+        appState.authSwitchMode = false;
+        appState.authError = '';
+        renderAuthModal();
+      });
+    }
+
     const duelBackBtn = document.getElementById('btn-duel-back-lobby');
     if (duelBackBtn) {
       duelBackBtn.addEventListener('click', () => returnToLobbyPage());
@@ -469,6 +518,8 @@
     document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === appState.cardLang));
     if (appState.hoveredCard) appState.hoveredCard = NCG.getCard(appState.hoveredCard.id, appState.rulesetId, appState.cardLang);
     if (appState.pinnedCard) appState.pinnedCard = NCG.getCard(appState.pinnedCard.id, appState.rulesetId, appState.cardLang);
+    renderAccountPill();
+    renderAuthModal();
     renderHub();
     renderArena();
     renderGallery();
@@ -548,6 +599,7 @@
   function startLocalMatch(mode = 'VS_AI', goToArena = true) {
     if (net && net.role) net.disconnect();
     appState.mode = mode;
+    appState.matchResultRecorded = false;
     clearInteractiveModes();
     appState.selectedHandUid = null;
     appState.hoveredCard = null;
@@ -574,6 +626,7 @@
   }
 
   function startOnlineHostMatch() {
+    appState.matchResultRecorded = false;
     clearInteractiveModes();
     appState.selectedHandUid = null;
     appState.hoveredCard = null;
@@ -1119,12 +1172,17 @@
       const val = document.getElementById('input-player-nick').value.trim();
       if (val) {
         net.setNickname(val);
+        if (auth && auth.hasSession()) {
+          auth.updateProfile({ nickname: val });
+          renderAccountPill();
+        }
         showSocialNotice(`已更新玩家暱稱為「${val}」！`);
       }
     });
 
     document.getElementById('hub-p0-deck').addEventListener('change', (e) => {
       appState.p0DeckId = e.target.value;
+      if (auth && auth.hasSession()) auth.updateProfile({ p0DeckId: appState.p0DeckId });
       const d = getDeckConfig(appState.p0DeckId);
       const l = NCG.getCard(d.leaderId, appState.rulesetId, appState.cardLang);
       net.setLeaderMeta(l ? l.nameZh : '');
@@ -2742,6 +2800,444 @@
   }
 
   // =========================================================
+  // ACCOUNT / GUEST AUTHENTICATION & ACCOUNT CENTER
+  // =========================================================
+  const AVATAR_LEADERS = ['N-001', 'N-012', 'ST01-001', 'ST02-001', 'ST03-001'];
+
+  function getAuthErrText(code) {
+    const map = {
+      INVALID_USERNAME: 'authErrInvalidUser',
+      WEAK_PASSWORD: 'authErrWeakPass',
+      USERNAME_TAKEN: 'authErrUserTaken',
+      NOT_FOUND: 'authErrNotFound',
+      WRONG_PASSWORD: 'authErrWrongPass',
+      INVALID_BACKUP: 'authErrInvalidBackup',
+    };
+    return t(map[code] || 'authErrInvalidUser');
+  }
+
+  function applyAuthSessionToApp(session, silent = false) {
+    if (!session) return;
+    appState.savedDecks = Array.isArray(session.savedDecks) ? [...session.savedDecks] : [];
+    const allDeckIds = new Set(getAllDeckOptions().map((d) => d.id));
+    appState.p0DeckId = allDeckIds.has(session.p0DeckId) ? session.p0DeckId : 'DEMO_RED_NARUTO';
+    appState.authSelectedAvatar = session.avatarLeaderId || 'N-001';
+    if (net && typeof net.applyAccountProfile === 'function') {
+      net.applyAccountProfile({
+        playerId: session.playerId,
+        nickname: session.nickname,
+        friends: session.friends,
+      });
+      const d = getDeckConfig(appState.p0DeckId);
+      const l = NCG.getCard(d.leaderId, appState.rulesetId, appState.cardLang);
+      net.setLeaderMeta(l ? l.nameZh : '');
+    }
+    if (!silent) {
+      renderAccountPill();
+      renderAuthModal();
+      renderHub();
+      renderDeckBuilder();
+    }
+  }
+
+  function renderAccountPill() {
+    const btn = document.getElementById('btn-open-account');
+    if (!btn || !auth) return;
+    const s = auth.getSession();
+    if (!s) {
+      btn.innerHTML = `<span class="acct-pill-login">${t('authOpenBtn')}</span>`;
+      return;
+    }
+    const avatarCard = NCG.getCard(s.avatarLeaderId || 'N-001', appState.rulesetId, appState.cardLang);
+    const imgSrc = (avatarCard && avatarCard.image) || `assets/cards/${appState.cardLang}/N-001.webp`;
+    const badgeClass = s.isGuest ? 'is-guest' : 'is-member';
+    const badgeLabel = s.isGuest ? t('authGuestTag') : `@${s.username}`;
+    btn.innerHTML = `
+      <img class="acct-pill-avatar" src="${imgSrc}" alt="" />
+      <span class="acct-pill-name">${s.nickname}</span>
+      <span class="acct-pill-badge ${badgeClass}">${badgeLabel}</span>
+    `;
+  }
+
+  function renderAuthModal() {
+    const root = document.getElementById('auth-modal-root');
+    if (!root || !auth) return;
+    if (!appState.authModalOpen) {
+      root.innerHTML = '';
+      return;
+    }
+
+    const s = auth.getSession();
+    const showAuthForm = !s || appState.authSwitchMode;
+    const lang = appState.cardLang;
+    const errHtml = appState.authError ? `<div class="auth-error-msg">${appState.authError}</div>` : '';
+
+    if (showAuthForm) {
+      const localAccounts = auth.listLocalAccounts();
+      const tab = appState.authModalTab || 'login';
+      const avatarPickerHtml = AVATAR_LEADERS.map((id) => {
+        const c = NCG.getCard(id, appState.rulesetId, lang);
+        const active = appState.authSelectedAvatar === id ? 'active' : '';
+        return `<button type="button" class="avatar-pick-btn ${active}" data-pick-avatar="${id}" title="${cardName(c)}"><img src="${c.image}" alt="${cardName(c)}" /></button>`;
+      }).join('');
+
+      root.innerHTML = `
+        <div class="modal-backdrop auth-backdrop" id="auth-backdrop">
+          <div class="modal-box auth-modal-box">
+            <div class="auth-modal-head">
+              <div>
+                <h2>${t('authWelcomeTitle')}</h2>
+                <p class="modal-hint" style="margin-bottom:0;">${t('authWelcomeSub')}</p>
+              </div>
+              ${s ? `<button type="button" class="btn btn-ghost" id="btn-auth-close" style="padding:4px 9px;">✕</button>` : ''}
+            </div>
+
+            <div class="auth-tabs" style="margin-top:14px;">
+              <button type="button" class="auth-tab-btn ${tab === 'login' ? 'active' : ''}" data-auth-tab="login">${t('authTabLogin')}</button>
+              <button type="button" class="auth-tab-btn ${tab === 'register' ? 'active' : ''}" data-auth-tab="register">${t('authTabRegister')}</button>
+            </div>
+
+            ${errHtml}
+
+            ${
+              tab === 'login'
+                ? `<form class="auth-form" id="auth-login-form">
+                     <input class="text-input" id="auth-login-user" placeholder="${t('authUsername')}" autocomplete="username" required />
+                     <input class="text-input" id="auth-login-pass" type="password" placeholder="${t('authPassword')}" autocomplete="current-password" required />
+                     <button type="submit" class="btn btn-primary auth-submit-btn">${t('authLoginBtn')}</button>
+                   </form>
+                   ${
+                     localAccounts.length > 0
+                       ? `<div class="auth-quick-list">
+                            <span>${t('authQuickAccounts')}</span>
+                            <div class="auth-quick-chips">
+                              ${localAccounts
+                                .map((a) => `<button type="button" class="btn btn-warm" style="padding:3px 9px;font-size:11.5px;" data-quick-user="${a.username}">@${a.username} (${a.nickname})</button>`)
+                                .join('')}
+                            </div>
+                          </div>`
+                       : ''
+                   }`
+                : `<form class="auth-form" id="auth-register-form">
+                     <input class="text-input" id="auth-reg-user" placeholder="${t('authUsername')}" autocomplete="username" maxlength="20" required />
+                     <input class="text-input" id="auth-reg-nick" placeholder="${t('authNickname')}" maxlength="20" />
+                     <input class="text-input" id="auth-reg-pass" type="password" placeholder="${t('authPassword')}" autocomplete="new-password" required />
+                     <div class="auth-avatar-label">${t('authAvatarLabel')}</div>
+                     <div class="auth-avatar-picker">${avatarPickerHtml}</div>
+                     <button type="submit" class="btn btn-primary auth-submit-btn">${t('authRegisterBtn')}</button>
+                   </form>`
+            }
+
+            <div class="auth-divider"><span>${t('authOrDivider')}</span></div>
+            <button type="button" class="btn btn-warm auth-guest-btn" id="btn-auth-guest">${t('authGuestBtn')}</button>
+
+            <details style="margin-top:12px;font-size:11.5px;color:var(--muted);">
+              <summary style="cursor:pointer;">${t('authBackupTitle')}</summary>
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <input class="text-input" id="auth-import-code-welcome" style="flex:1;" placeholder="${t('authImportPlaceholder')}" />
+                <button type="button" class="btn btn-dark" id="btn-auth-import-welcome">${t('authImportBtn')}</button>
+              </div>
+            </details>
+          </div>
+        </div>
+      `;
+
+      const closeBtn = document.getElementById('btn-auth-close');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          appState.authModalOpen = false;
+          appState.authSwitchMode = false;
+          appState.authError = '';
+          renderAuthModal();
+        });
+      }
+      const backdrop = document.getElementById('auth-backdrop');
+      if (backdrop && s) {
+        backdrop.addEventListener('click', (e) => {
+          if (e.target.id === 'auth-backdrop') {
+            appState.authModalOpen = false;
+            appState.authSwitchMode = false;
+            appState.authError = '';
+            renderAuthModal();
+          }
+        });
+      }
+
+      root.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.authModalTab = btn.dataset.authTab;
+          appState.authError = '';
+          renderAuthModal();
+        });
+      });
+
+      root.querySelectorAll('[data-pick-avatar]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.authSelectedAvatar = btn.dataset.pickAvatar;
+          renderAuthModal();
+        });
+      });
+
+      root.querySelectorAll('[data-quick-user]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const inp = document.getElementById('auth-login-user');
+          const pass = document.getElementById('auth-login-pass');
+          if (inp) inp.value = btn.dataset.quickUser;
+          if (pass) pass.focus();
+        });
+      });
+
+      const loginForm = document.getElementById('auth-login-form');
+      if (loginForm) {
+        loginForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const username = document.getElementById('auth-login-user').value.trim();
+          const password = document.getElementById('auth-login-pass').value;
+          const res = await auth.login({ username, password });
+          if (!res.ok) {
+            appState.authError = getAuthErrText(res.code);
+            renderAuthModal();
+            return;
+          }
+          appState.authError = '';
+          appState.authModalOpen = false;
+          appState.authSwitchMode = false;
+          applyAuthSessionToApp(res.session);
+          showSocialNotice(t('authWelcomeBack', { name: res.session.nickname }));
+        });
+      }
+
+      const regForm = document.getElementById('auth-register-form');
+      if (regForm) {
+        regForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const username = document.getElementById('auth-reg-user').value.trim();
+          const nickname = document.getElementById('auth-reg-nick').value.trim();
+          const password = document.getElementById('auth-reg-pass').value;
+          const res = await auth.register({
+            username,
+            password,
+            nickname,
+            avatarLeaderId: appState.authSelectedAvatar,
+          });
+          if (!res.ok) {
+            appState.authError = getAuthErrText(res.code);
+            renderAuthModal();
+            return;
+          }
+          appState.authError = '';
+          appState.authModalOpen = false;
+          appState.authSwitchMode = false;
+          applyAuthSessionToApp(res.session);
+          showSocialNotice(t('authRegisteredOk', { name: res.session.nickname }));
+        });
+      }
+
+      document.getElementById('btn-auth-guest').addEventListener('click', () => {
+        const res = auth.loginAsGuest();
+        appState.authError = '';
+        appState.authModalOpen = false;
+        appState.authSwitchMode = false;
+        applyAuthSessionToApp(res.session);
+        showSocialNotice(t('authGuestWelcome'));
+      });
+
+      const impBtn = document.getElementById('btn-auth-import-welcome');
+      if (impBtn) {
+        impBtn.addEventListener('click', () => {
+          const code = document.getElementById('auth-import-code-welcome').value.trim();
+          const res = auth.importBackupCode(code);
+          if (!res.ok) {
+            appState.authError = getAuthErrText(res.code);
+            renderAuthModal();
+            return;
+          }
+          appState.authError = '';
+          appState.authModalOpen = false;
+          appState.authSwitchMode = false;
+          applyAuthSessionToApp(res.session);
+          showSocialNotice(t('authImportedOk', { name: res.session.nickname }));
+        });
+      }
+      return;
+    }
+
+    // Account Center Modal (signed-in Member or Guest)
+    const avatarCard = NCG.getCard(s.avatarLeaderId || 'N-001', appState.rulesetId, lang);
+    const stats = s.stats || { wins: 0, losses: 0, matches: 0 };
+    const compactAvatars = AVATAR_LEADERS.map((id) => {
+      const c = NCG.getCard(id, appState.rulesetId, lang);
+      const active = (s.avatarLeaderId || 'N-001') === id ? 'active' : '';
+      return `<button type="button" class="avatar-pick-btn ${active}" data-center-avatar="${id}" title="${cardName(c)}"><img src="${c.image}" alt="${cardName(c)}" /></button>`;
+    }).join('');
+
+    root.innerHTML = `
+      <div class="modal-backdrop auth-backdrop" id="auth-backdrop">
+        <div class="modal-box auth-modal-box">
+          <div class="auth-modal-head">
+            <h2>${t('authAccountCenterTitle')}</h2>
+            <button type="button" class="btn btn-ghost" id="btn-auth-close" style="padding:4px 9px;">✕</button>
+          </div>
+
+          ${errHtml}
+
+          <div class="account-summary-strip">
+            <img class="account-big-avatar" src="${avatarCard.image}" alt="${s.nickname}" />
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <strong style="font-size:16px;">${s.nickname}</strong>
+                <span class="acct-pill-badge ${s.isGuest ? 'is-guest' : 'is-member'}">${s.isGuest ? t('authGuestTag') : `@${s.username}`}</span>
+              </div>
+              <div style="font-size:12px;color:var(--muted);">ID: <strong>${s.playerId}</strong></div>
+              <div style="font-size:12px;color:var(--accent);font-weight:800;">${t('authRecordStat', { w: stats.wins || 0, l: stats.losses || 0, m: stats.matches || 0 })}</div>
+              <div style="display:flex;gap:6px;margin-top:4px;">
+                <input class="text-input" id="center-nick-input" style="flex:1;padding:5px 8px;" value="${s.nickname}" maxlength="20" />
+                <button type="button" class="btn btn-warm" id="btn-center-save-profile" style="padding:5px 10px;">${t('authSaveProfileBtn')}</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-section-block">
+            <h4>${t('authAvatarLabel')}</h4>
+            <div class="auth-avatar-picker compact">${compactAvatars}</div>
+          </div>
+
+          ${
+            s.isGuest
+              ? `<div class="auth-section-block">
+                   <h4>${t('authUpgradeTitle')}</h4>
+                   <form class="auth-form" id="auth-upgrade-form">
+                     <div class="auth-form-grid">
+                       <input class="text-input" id="auth-upg-user" placeholder="${t('authUsername')}" maxlength="20" required />
+                       <input class="text-input" id="auth-upg-pass" type="password" placeholder="${t('authPassword')}" required />
+                     </div>
+                     <button type="submit" class="btn btn-primary auth-submit-btn">${t('authUpgradeBtn')}</button>
+                   </form>
+                 </div>`
+              : `<div class="auth-section-block">
+                   <h4>${t('authBackupTitle')}</h4>
+                   <p class="modal-hint" style="margin-bottom:8px;">${t('authBackupHint')}</p>
+                   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                     <button type="button" class="btn btn-warm" id="btn-auth-export">${t('authExportBtn')}</button>
+                   </div>
+                   <div style="display:flex;gap:6px;">
+                     <input class="text-input" id="auth-import-code" style="flex:1;" placeholder="${t('authImportPlaceholder')}" />
+                     <button type="button" class="btn btn-dark" id="btn-auth-import">${t('authImportBtn')}</button>
+                   </div>
+                 </div>`
+          }
+
+          <div class="modal-actions" style="justify-content:space-between;margin-top:14px;">
+            <button type="button" class="btn" id="btn-auth-switch">${t('authSwitchBtn')}</button>
+            <button type="button" class="btn btn-danger" id="btn-auth-logout">${t('authLogoutBtn')}</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('btn-auth-close').addEventListener('click', () => {
+      appState.authModalOpen = false;
+      appState.authError = '';
+      renderAuthModal();
+    });
+    document.getElementById('auth-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'auth-backdrop') {
+        appState.authModalOpen = false;
+        appState.authError = '';
+        renderAuthModal();
+      }
+    });
+
+    document.getElementById('btn-center-save-profile').addEventListener('click', () => {
+      const nick = document.getElementById('center-nick-input').value.trim();
+      if (!nick) return;
+      auth.updateProfile({ nickname: nick });
+      if (net) net.setNickname(nick);
+      renderAccountPill();
+      renderAuthModal();
+      renderHub();
+      showSocialNotice(`已更新玩家暱稱為「${nick}」！`);
+    });
+
+    root.querySelectorAll('[data-center-avatar]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        auth.updateProfile({ avatarLeaderId: btn.dataset.centerAvatar });
+        renderAccountPill();
+        renderAuthModal();
+      });
+    });
+
+    const upgForm = document.getElementById('auth-upgrade-form');
+    if (upgForm) {
+      upgForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('auth-upg-user').value.trim();
+        const password = document.getElementById('auth-upg-pass').value;
+        const nick = document.getElementById('center-nick-input').value.trim();
+        const res = await auth.upgradeGuestToAccount({
+          username,
+          password,
+          nickname: nick || s.nickname,
+          avatarLeaderId: s.avatarLeaderId,
+        });
+        if (!res.ok) {
+          appState.authError = getAuthErrText(res.code);
+          renderAuthModal();
+          return;
+        }
+        appState.authError = '';
+        applyAuthSessionToApp(res.session);
+        showSocialNotice(t('authUpgradedOk', { user: res.session.username }));
+      });
+    }
+
+    const expBtn = document.getElementById('btn-auth-export');
+    if (expBtn) {
+      expBtn.addEventListener('click', () => {
+        const code = auth.exportBackupCode();
+        if (code && navigator.clipboard) {
+          navigator.clipboard.writeText(code);
+          showSocialNotice(t('authExportCopied'));
+        }
+      });
+    }
+
+    const impBtn = document.getElementById('btn-auth-import');
+    if (impBtn) {
+      impBtn.addEventListener('click', () => {
+        const code = document.getElementById('auth-import-code').value.trim();
+        const res = auth.importBackupCode(code);
+        if (!res.ok) {
+          appState.authError = getAuthErrText(res.code);
+          renderAuthModal();
+          return;
+        }
+        appState.authError = '';
+        appState.authModalOpen = false;
+        applyAuthSessionToApp(res.session);
+        showSocialNotice(t('authImportedOk', { name: res.session.nickname }));
+      });
+    }
+
+    document.getElementById('btn-auth-switch').addEventListener('click', () => {
+      appState.authSwitchMode = true;
+      appState.authModalTab = 'login';
+      appState.authError = '';
+      renderAuthModal();
+    });
+
+    document.getElementById('btn-auth-logout').addEventListener('click', () => {
+      auth.logout();
+      appState.authSwitchMode = false;
+      appState.authModalTab = 'login';
+      appState.authError = '';
+      appState.authModalOpen = true;
+      renderAccountPill();
+      renderAuthModal();
+    });
+  }
+
+  // =========================================================
   // VIEW 3: CARD LIBRARY
   // =========================================================
   function renderGallery() {
@@ -2880,16 +3376,20 @@
       return leader.color !== 'GREEN' && def.color !== leader.color;
     });
     const isValidSize = totalCards === 30 || totalCards === 50;
+    const progressTarget = totalCards > 30 ? 50 : 30;
+    const progressPct = Math.min(100, Math.round((totalCards / progressTarget) * 100));
 
     container.innerHTML = `
-      <div class="filter-bar">
-        <input class="search-input" id="db-search" placeholder="${t('dbSearchPlaceholder')}" value="${appState.builderSearch}" />
-        <select class="select-ctrl" id="db-leader">
-          ${leaders.map((l) => `<option value="${l.id}" ${l.id === appState.builderLeaderId ? 'selected' : ''}>Leader: ${l.id} ${cardName(l)} (${l.color} · LIFE ${l.stats.life})</option>`).join('')}
-        </select>
-        <button class="btn" id="db-load-red">${t('dbLoadRed')}</button>
-        <button class="btn" id="db-load-blue">${t('dbLoadBlue')}</button>
-        <button class="btn btn-danger" id="db-clear">${t('dbClear')}</button>
+      <div class="gallery-toolbar">
+        <div class="gallery-toolbar-top" style="flex-wrap:wrap;">
+          <input class="search-input" id="db-search" placeholder="${t('dbSearchPlaceholder')}" value="${appState.builderSearch}" />
+          <select class="select-ctrl" id="db-leader">
+            ${leaders.map((l) => `<option value="${l.id}" ${l.id === appState.builderLeaderId ? 'selected' : ''}>Leader: ${l.id} ${cardName(l)} (${l.color} · LIFE ${l.stats.life})</option>`).join('')}
+          </select>
+          <button class="btn btn-warm" id="db-load-red">${t('dbLoadRed')}</button>
+          <button class="btn btn-warm" id="db-load-blue">${t('dbLoadBlue')}</button>
+          <button class="btn btn-danger" id="db-clear">${t('dbClear')}</button>
+        </div>
       </div>
 
       <div class="deckbuilder-layout">
@@ -2911,8 +3411,16 @@
             .join('')}
         </div>
 
-        <div class="side-panel" style="position:sticky;top:54px;">
+        <div class="side-panel db-side-clean" style="position:sticky;top:54px;">
           <h3>${t('dbListTitle', { n: totalCards })}</h3>
+          <div class="db-progress-wrap">
+            <div class="db-progress-track">
+              <div class="db-progress-fill ${isValidSize && !colorMismatch ? 'is-ready' : ''}" style="width:${progressPct}%;"></div>
+            </div>
+            <span class="db-progress-label ${isValidSize && !colorMismatch ? 'is-ready' : ''}">
+              ${isValidSize && !colorMismatch ? t('dbProgressReady', { n: totalCards }) : t('dbProgressNeed', { n: totalCards })}
+            </span>
+          </div>
           <input class="text-input" id="db-name" style="width:100%;margin-bottom:8px;" value="${appState.builderDeckName}" placeholder="${t('dbDeckNamePlaceholder')}" />
           <div style="font-size:12px;margin-bottom:10px;color:${isValidSize && !colorMismatch ? '#2e8b57' : '#b45309'};">
             ${t('dbLeaderRow', { name: cardName(leader), life: leader.stats.life })}

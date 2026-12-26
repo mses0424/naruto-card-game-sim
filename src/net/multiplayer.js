@@ -82,6 +82,7 @@
       this.onQueueUpdate = callbacks.onQueueUpdate || (() => {});
       this.onFriendEvent = callbacks.onFriendEvent || (() => {});
       this.onDuelInvite = callbacks.onDuelInvite || (() => {});
+      this.onFriendsChanged = callbacks.onFriendsChanged || (() => {});
 
       this.profile = loadOrCreateProfile();
       this.tabId = `TAB_${randomCode(8)}`;
@@ -151,6 +152,29 @@
       this.emitLobbyUpdate();
     }
 
+    /**
+     * Bind active AuthManager account or guest session to the networking client.
+     */
+    applyAccountProfile({ playerId, nickname, friends } = {}) {
+      const prevId = this.profile && this.profile.playerId;
+      if (playerId) this.profile.playerId = String(playerId).toUpperCase();
+      if (nickname) this.profile.nickname = String(nickname).trim().slice(0, 20);
+      if (Array.isArray(friends)) {
+        this.friends = [...friends];
+      }
+      try { localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(this.profile)); } catch {}
+      saveFriends(this.friends);
+
+      // Re-register personal friend mailbox Peer if account playerId changed
+      if (prevId && prevId !== this.profile.playerId && this.socialPeer) {
+        try { this.socialPeer.destroy(); } catch {}
+        this.socialPeer = null;
+        this.setupSocialPeer();
+      }
+      this.announcePresence();
+      this.emitLobbyUpdate();
+    }
+
     setLeaderMeta(leaderName) {
       this._currentLeaderName = leaderName || '';
       this.announcePresence();
@@ -182,6 +206,7 @@
           addedAt: Date.now(),
         });
         saveFriends(this.friends);
+        this.onFriendsChanged([...this.friends]);
       }
 
       // Send live friend request notification across WS, BroadcastChannel, and PeerJS
@@ -202,6 +227,7 @@
       if (!this.friends.some((f) => f.playerId === pid)) {
         this.friends.unshift({ playerId: pid, nickname: fromName || pid, addedAt: Date.now() });
         saveFriends(this.friends);
+        this.onFriendsChanged([...this.friends]);
       }
       this._sendSocialSignal(pid, {
         type: 'FRIEND_ACCEPT',
@@ -222,6 +248,7 @@
       const pid = String(targetId || '').toUpperCase();
       this.friends = this.friends.filter((f) => f.playerId !== pid);
       saveFriends(this.friends);
+      this.onFriendsChanged([...this.friends]);
       this.emitLobbyUpdate();
     }
 
