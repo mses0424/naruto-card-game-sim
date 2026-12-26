@@ -731,6 +731,14 @@
     if (!el || !def) return;
     el.addEventListener('mouseenter', () => setHoverCard(def));
     el.addEventListener('mouseleave', () => setHoverCard(null));
+    el.addEventListener(
+      'touchstart',
+      () => {
+        appState.pinnedCard = def;
+        renderRightPreview();
+      },
+      { passive: true }
+    );
   }
 
   // =========================================================
@@ -3347,7 +3355,16 @@
       btn.addEventListener('click', () => { appState.galleryType = btn.dataset.galType; renderGallery(); });
     });
     container.querySelectorAll('[data-gal-card]').forEach((el) => {
-      el.addEventListener('click', () => { appState.gallerySelectedId = el.dataset.galCard; renderGallery(); });
+      el.addEventListener('click', () => {
+        appState.gallerySelectedId = el.dataset.galCard;
+        renderGallery();
+        if (window.innerWidth <= 980) {
+          const panel = container.querySelector('.side-panel');
+          if (panel && panel.scrollIntoView) {
+            panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+        }
+      });
     });
   }
 
