@@ -870,16 +870,18 @@
       : '';
     const searching = Boolean(appState.queueState && appState.queueState.searching);
     const artLang = appState.cardLang;
-
-    const svgShuriken = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/><circle cx="12" cy="12" r="2.2"/></svg>`;
-    const svgScroll = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 0 4H5a2 2 0 0 1 0-4z"/><path d="M7 9v10h10V9"/><path d="M5 19h14"/></svg>`;
-    const svgCrest = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.4"/><path d="M12 3.5v3M19.4 16.2l-2.6-1.5M4.6 16.2l2.6-1.5"/></svg>`;
-    const svgKonoha = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12c0-2 1.8-3.2 3.5-2.5 2 .8 2.8 3.5 1.5 5.5-1.5 2.4-5.2 2.8-7.6 1C6.5 13.8 6.4 9 9.2 6.5c3.2-2.9 8.5-2.2 10.8 1.5"/><path d="M7.5 16.5L3.5 19.5"/></svg>`;
+    const leaderColor = (leaderDef && leaderDef.color) || 'RED';
+    const deckTotalCount = (equipped.cards || []).reduce((sum, x) => sum + (x.count || 0), 0);
+    const wingIds = (equipped.cards || []).slice(0, 2).map((x) => x.id);
+    const wingLeftId = wingIds[0] || 'N-003';
+    const wingRightId = wingIds[1] || 'N-007';
 
     el.innerHTML = `
       <div class="hub-shell">
-        <!-- EDITORIAL HERO STAGE (Open, borderless, zero logo clutter) -->
-        <section class="hub-welcome hub-hero-shinobi">
+        <!-- COMMAND CENTER SPLIT HERO (Inspired by One Piece TCG Leader Anchor + Pokémon TCG Live Dashboard) -->
+        <section class="hub-welcome hub-hero-shinobi" data-leader-color="${leaderColor}">
+          <span class="hub-tategaki" aria-hidden="true">忍界決闘</span>
+
           <div class="hub-hero-left">
             <div class="hub-eyebrow-row">
               <span class="hub-eyebrow">NARUTO CARD GAME SIMULATOR</span>
@@ -888,6 +890,22 @@
             </div>
             <h2 class="hub-display-title">naruto<span>sim</span></h2>
             <p class="hub-hero-sub">${t('hubSubtitle')}</p>
+
+            <div class="hub-deck-inline">
+              <div class="deck-inline-group">
+                <label class="deck-picker-label" for="hub-p0-deck">${t('equippedDeck')}</label>
+                <select id="hub-p0-deck" class="select-ctrl select-hero">
+                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p0DeckId ? 'selected' : ''}>${t('deckMinePrefix')}${deckName(d)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="deck-inline-group">
+                <label class="deck-picker-label" for="hub-p1-deck">${t('deckOppPrefix').replace(/[:：]\s*$/, '')}</label>
+                <select id="hub-p1-deck" class="select-ctrl select-hero">
+                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>${t('deckOppPrefix')}${deckName(d)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
             <div class="profile-bar">
               <span class="profile-badge">${t('myFriendId')}<strong id="my-friend-id">${profile.playerId}</strong></span>
               <button class="btn btn-ghost" id="btn-copy-my-id">${t('copyCode')}</button>
@@ -898,24 +916,19 @@
             <div id="lobby-live-stats" class="lobby-live-stats"></div>
           </div>
 
-          <div class="hub-hero-right">
-            <div class="hub-rivals-fan" aria-hidden="true">
-              <img class="rivals-fan-card fan-a" src="assets/cards/${artLang}/N-001.webp" alt="" />
-              <img class="rivals-fan-card fan-b" src="assets/cards/${artLang}/N-012.webp" alt="" />
-            </div>
-            <div class="hub-deck-picker">
-              <div class="equipped-thumb">
+          <!-- PHYSICAL LEADER CARD SHOWCASE STAND (3D Parallax Hover + Foil Sheen) -->
+          <div class="hub-leader-stage">
+            <div class="leader-stage-cards" id="hub-leader-tilt">
+              <img class="stage-wing wing-left" src="assets/cards/${artLang}/${wingLeftId}.webp" alt="" aria-hidden="true" />
+              <img class="stage-wing wing-right" src="assets/cards/${artLang}/${wingRightId}.webp" alt="" aria-hidden="true" />
+              <div class="stage-leader-main">
                 <img src="${leaderDef.image}" alt="${cardName(leaderDef)}" />
+                <span class="stage-foil-sheen"></span>
               </div>
-              <div class="deck-picker-fields">
-                <span class="deck-picker-label">${t('equippedDeck')}</span>
-                <select id="hub-p0-deck" class="select-ctrl">
-                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p0DeckId ? 'selected' : ''}>${t('deckMinePrefix')}${deckName(d)}</option>`).join('')}
-                </select>
-                <select id="hub-p1-deck" class="select-ctrl">
-                  ${allDecks.map((d) => `<option value="${d.id}" ${d.id === appState.p1DeckId ? 'selected' : ''}>${t('deckOppPrefix')}${deckName(d)}</option>`).join('')}
-                </select>
-              </div>
+            </div>
+            <div class="leader-stage-meta">
+              <strong>${cardName(leaderDef)}</strong>
+              <span>LIFE ${(leaderDef.stats && leaderDef.stats.life) || 15} · ${deckTotalCount} ${t('cardsCount', { n: '' }).trim() || 'cards'}</span>
             </div>
           </div>
         </section>
@@ -1079,6 +1092,22 @@
     `;
 
     renderHubDynamicPanels();
+
+    // Subtle 3D Parallax Tilt + Holographic Foil Sheen on the Hero Leader Standee (One Piece / Pokémon TCG Live feel!)
+    const tiltBox = document.getElementById('hub-leader-tilt');
+    if (tiltBox) {
+      const mainCard = tiltBox.querySelector('.stage-leader-main');
+      tiltBox.addEventListener('mousemove', (ev) => {
+        if (!mainCard) return;
+        const r = tiltBox.getBoundingClientRect();
+        const nx = (ev.clientX - r.left) / r.width - 0.5;
+        const ny = (ev.clientY - r.top) / r.height - 0.5;
+        mainCard.style.transform = `perspective(700px) rotateY(${(nx * 14).toFixed(2)}deg) rotateX(${(-ny * 12).toFixed(2)}deg) translateY(-4px)`;
+      });
+      tiltBox.addEventListener('mouseleave', () => {
+        if (mainCard) mainCard.style.transform = '';
+      });
+    }
 
     // Bind Profile & Deck events
     document.getElementById('btn-copy-my-id').addEventListener('click', (e) => {
@@ -2733,27 +2762,48 @@
     const selected = NCG.getCard(appState.gallerySelectedId, appState.rulesetId, lang) || filtered[0] || allCards[0];
     const jpReadyCount = allCards.filter((c) => c.hasOfficialJpArt).length;
 
+    const colorPills = [
+      { id: 'ALL', label: t('colorAll') },
+      { id: 'RED', label: t('colorRed') },
+      { id: 'BLUE', label: t('colorBlue') },
+      { id: 'GREEN', label: t('colorGreen') },
+      { id: 'COLORLESS', label: t('colorColorless') },
+    ];
+    const typePills = [
+      { id: 'ALL', label: t('typeAll') },
+      { id: 'LEADER', label: t('typeLeader') },
+      { id: 'CHARACTER', label: t('typeChar') },
+      { id: 'EX_CHARACTER', label: t('typeEx') },
+      { id: 'CHAKRA', label: t('typeChakra') },
+      { id: 'SUMMON', label: t('typeSummon') },
+    ];
+
     container.innerHTML = `
-      <div class="filter-bar">
-        <input class="search-input" id="gal-search" placeholder="${t('galSearchPlaceholder')}" value="${appState.galleryQuery}" />
-        <select class="select-ctrl" id="gal-color">
-          <option value="ALL" ${appState.galleryColor === 'ALL' ? 'selected' : ''}>${t('colorAll')}</option>
-          <option value="RED" ${appState.galleryColor === 'RED' ? 'selected' : ''}>${t('colorRed')}</option>
-          <option value="BLUE" ${appState.galleryColor === 'BLUE' ? 'selected' : ''}>${t('colorBlue')}</option>
-          <option value="GREEN" ${appState.galleryColor === 'GREEN' ? 'selected' : ''}>${t('colorGreen')}</option>
-          <option value="COLORLESS" ${appState.galleryColor === 'COLORLESS' ? 'selected' : ''}>${t('colorColorless')}</option>
-        </select>
-        <select class="select-ctrl" id="gal-type">
-          <option value="ALL" ${appState.galleryType === 'ALL' ? 'selected' : ''}>${t('typeAll')}</option>
-          <option value="LEADER" ${appState.galleryType === 'LEADER' ? 'selected' : ''}>${t('typeLeader')}</option>
-          <option value="CHARACTER" ${appState.galleryType === 'CHARACTER' ? 'selected' : ''}>${t('typeChar')}</option>
-          <option value="EX_CHARACTER" ${appState.galleryType === 'EX_CHARACTER' ? 'selected' : ''}>${t('typeEx')}</option>
-          <option value="CHAKRA" ${appState.galleryType === 'CHAKRA' ? 'selected' : ''}>${t('typeChakra')}</option>
-          <option value="SUMMON" ${appState.galleryType === 'SUMMON' ? 'selected' : ''}>${t('typeSummon')}</option>
-        </select>
-        <span style="font-size:12px;color:var(--muted);">
-          ${lang === 'jp' ? t('galCountJp', { f: filtered.length, t: allCards.length, j: jpReadyCount }) : t('galCountEn', { f: filtered.length, t: allCards.length })}
-        </span>
+      <div class="gallery-toolbar">
+        <div class="gallery-toolbar-top">
+          <input class="search-input" id="gal-search" placeholder="${t('galSearchPlaceholder')}" value="${appState.galleryQuery}" />
+          <span class="gallery-count-pill">
+            ${lang === 'jp' ? t('galCountJp', { f: filtered.length, t: allCards.length, j: jpReadyCount }) : t('galCountEn', { f: filtered.length, t: allCards.length })}
+          </span>
+        </div>
+        <div class="gallery-pill-rows">
+          <div class="filter-pill-group">
+            ${colorPills
+              .map(
+                (p) =>
+                  `<button class="filter-pill ${appState.galleryColor === p.id ? 'active' : ''}" data-gal-color="${p.id}">${p.label}</button>`
+              )
+              .join('')}
+          </div>
+          <div class="filter-pill-group">
+            ${typePills
+              .map(
+                (p) =>
+                  `<button class="filter-pill ${appState.galleryType === p.id ? 'active' : ''}" data-gal-type="${p.id}">${p.label}</button>`
+              )
+              .join('')}
+          </div>
+        </div>
       </div>
 
       <div class="deckbuilder-layout">
@@ -2794,8 +2844,12 @@
     `;
 
     document.getElementById('gal-search').addEventListener('input', (e) => { appState.galleryQuery = e.target.value; renderGallery(); });
-    document.getElementById('gal-color').addEventListener('change', (e) => { appState.galleryColor = e.target.value; renderGallery(); });
-    document.getElementById('gal-type').addEventListener('change', (e) => { appState.galleryType = e.target.value; renderGallery(); });
+    container.querySelectorAll('[data-gal-color]').forEach((btn) => {
+      btn.addEventListener('click', () => { appState.galleryColor = btn.dataset.galColor; renderGallery(); });
+    });
+    container.querySelectorAll('[data-gal-type]').forEach((btn) => {
+      btn.addEventListener('click', () => { appState.galleryType = btn.dataset.galType; renderGallery(); });
+    });
     container.querySelectorAll('[data-gal-card]').forEach((el) => {
       el.addEventListener('click', () => { appState.gallerySelectedId = el.dataset.galCard; renderGallery(); });
     });
